@@ -1,3 +1,49 @@
+## v10.8.1 — Z7 StdProposers
+
+### Correcoes
+
+- **Instalacao de dependencias completa**: `install_requirements.bat` agora instala a partir de `requirements.txt` — a lista hardcoded anterior omitia `certifi`, `Pillow` e `pydantic`, causando `No module named 'openai'` (e afins) no fallback `pyw -3` dos apps de IA
+- `certifi` adicionado a `ai/requirements.txt` (dependencia de runtime usada para SSL em ambiente congelado)
+- `_APP_VERSION` sincronizado em `config_prompt.py` e `chat_ia.py` (estava defasado em 10.7.0)
+
+### Word.officeUI
+
+- `word_ui.exportedUI`: labels atualizados na QAT (Padronizar Propositura, Corrigir Selecao com IA, Chat com IA — Leia) e controles reordenados
+
+### Sincronizacao de Versao
+
+- Versao 10.8.1 alinhada em `VERSION`, `Z7_STDPROPOSERS_VERSION` (`Mod_01_Infrastructure.bas`) e `_APP_VERSION` (`config_prompt.py` e `chat_ia.py`)
+
+---
+
+## v10.8.0 — Z7 StdProposers
+
+### Melhorias
+
+- Fallback de indexacao da ementa em `Mod_12_AIStructure.bas`
+- Prompts de IA atualizados
+- Chat IA sem botao de configuracoes (configuracoes centralizadas no app Configurar Prompt)
+- `word_ui.exportedUI`: botao Configuracoes na QAT do Word
+
+### Sincronizacao de Versao
+
+- Versao 10.8.0 alinhada em `VERSION` e `Z7_STDPROPOSERS_VERSION` (`Mod_01_Infrastructure.bas`)
+
+---
+
+## v10.7.1 — Z7 StdProposers
+
+### Correcoes
+
+- Resiliencia de formatacao com campos do Word (corrige erro 4608) em `Mod_03_Pipeline.bas` e `Mod_07_Formatting.bas`
+- Novos contratos em `VBA.Tests.ps1` para campos e formatacao
+
+### Sincronizacao de Versao
+
+- Versao 10.7.1 alinhada em `VERSION` e `Z7_STDPROPOSERS_VERSION` (`Mod_01_Infrastructure.bas`)
+
+---
+
 ## v10.7.0 — Z7 StdProposers
 
 ### Modelos de IA Padrao

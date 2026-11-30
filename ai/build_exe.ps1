@@ -85,6 +85,8 @@ function Install-Executable {
 	}
 	
 	# Verifica se os diretorios Tk/Tcl foram copiados corretamente
+	# Tcl/Tk 9+ embute os scripts no DLL (tcl90.dll) e nao gera _tk_data/_tcl_data.
+	$tcl9 = Test-Path (Join-Path $dest "_internal\tcl90.dll")
 	$tkDataSrc = Join-Path $src "_internal\_tk_data"
 	$tkDataDest = Join-Path $dest "_internal\_tk_data"
 	$tclDataSrc = Join-Path $src "_internal\_tcl_data"
@@ -100,12 +102,14 @@ function Install-Executable {
 		robocopy $tclDataSrc $tclDataDest /E /NFL /NDL /NJH /NJS /R:1 /W:1 | Out-Null
 	}
 	
-	# Verificacao final: garante que _tk_data e _tcl_data existem
-	if (-not (Test-Path $tkDataDest)) {
-		throw "ERRO CRITICO: _tk_data nao encontrado em $dest\_internal apos instalacao!"
-	}
-	if (-not (Test-Path $tclDataDest)) {
-		throw "ERRO CRITICO: _tcl_data nao encontrado em $dest\_internal apos instalacao!"
+	# Verificacao final: garante que _tk_data e _tcl_data existem (Tcl 8.x)
+	if (-not $tcl9) {
+		if (-not (Test-Path $tkDataDest)) {
+			throw "ERRO CRITICO: _tk_data nao encontrado em $dest\_internal apos instalacao!"
+		}
+		if (-not (Test-Path $tclDataDest)) {
+			throw "ERRO CRITICO: _tcl_data nao encontrado em $dest\_internal apos instalacao!"
+		}
 	}
 	
 	Write-Host "[$Name] instalado."
