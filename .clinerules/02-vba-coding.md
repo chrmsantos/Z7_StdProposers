@@ -8,16 +8,16 @@ paths:
 
 ## Estrutura dos Módulos
 
-O projeto usa 13 módulos VBA com responsabilidades BEM definidas:
+O projeto usa 14 módulos VBA com responsabilidades BEM definidas:
 
 | Módulo | Responsabilidade |
 |--------|-----------------|
 | `Mod_01_Infrastructure.bas` | Constantes, paths, safe wrappers, backup |
 | `Mod_02_Engine.bas` | Detecção de estrutura (AI-first + fallback heurístico), cache, imagens/listas |
 | `Mod_03_Pipeline.bas` | Pipeline de formatação (double-pass), normalização, logging |
-| `Mod_04_Main.bas` | Entrypoints públicos, `PadronizarDocumentoMain`, bridge Gemini |
+| `Mod_04_Main.bas` | Entrypoints públicos, `PadronizarDocumentoMain`, aliases legados |
 | `Mod_05_Logging.bas` | Infraestrutura auxiliar de logging |
-| `Mod_06_WordMacro.bas` | Lançador de macros Python via `pyw -3` |
+| `Mod_06_WordMacro.bas` | Diálogo nativo de configuração de IA (`ConfigurarPrompt`) |
 | `Mod_07_Formatting.bas` | Rotinas de formatação de parágrafos |
 | `Mod_08_Ementa.bas` | Formatação específica de ementas |
 | `Mod_09_SpecialParagraphs.bas` | Parágrafos especiais (justificativa, assinatura, etc.) |
@@ -25,8 +25,10 @@ O projeto usa 13 módulos VBA com responsabilidades BEM definidas:
 | `Mod_11_RevisionText.bas` | Revisão de texto via OpenRouter API. Entrypoints: `TestarRevisaoTextoSelecionado`, `CorrigirProposituraComIA`, `DiagnosticarOpenRouter`. Preserva formatação (Borders, Shading, KeepWithNext) durante substituição. |
 | `Mod_12_AIStructure.bas` | Identificação de estrutura via AI (OpenRouter). Entrypoint: `IdentifyDocumentStructureWithAI`. Envia texto com marcadores de parágrafo, parseia JSON com ranges para cada elemento estrutural. |
 | `Mod_13_EmentaCoherence.bas` | Coerência Ementa x Corpo (somente leitura, sem IA/rede). Avisa divergências de endereço, número e assunto entre ementa e dispositivo. Entrypoints: `CheckEmentaCoherence`, `ShowEmentaCoherenceWarning`, `VerificarCoerenciaEmenta`, `TestarCoerenciaEmenta`. |
+| `Mod_14_AIConfig.bas` | Configuração de IA centralizada: chave API protegida com DPAPI do Windows (macro `AI_ProtegerChave`; blob cifrado no Registro do usuário atual via `SaveSetting`/`GetSetting`, nunca em texto puro no código), `AI_MODELS_CONFIG` (modelo principal\|fallback, pré-preenchido) e o prompt de correção gramatical (`AI_GetPromptCorrecaoGramatical`). Fonte única para `Mod_11` e `Mod_12`; sem Python, executáveis ou arquivos externos. |
+| `Mod_15_Installer.bas` | Instalador/normalizador 100% VBA: `InstalarModulosZ7` (backup do Normal.dotm + `VBComponents.Import` dos `Mod_*.bas`) e `NormalizarEncodingBas` (conversão dos `.bas` para CP1252). Substitui os antigos utilitários externos. |
 
-**NÃO adicione novos módulos além dos 13 existentes.** Modifique apenas os existentes, respeitando responsabilidades.
+**NÃO adicione novos módulos além dos 15 existentes.** Modifique apenas os existentes, respeitando responsabilidades.
 
 ## Padrões de Código
 
@@ -94,14 +96,14 @@ Garantias estruturais em `Mod_11_RevisionText.bas` (defense-in-depth, não remov
 2. `MontarGuardAntiInjecao` — guard anti-injeção anexado EM CÓDIGO ao system prompt, depois do prompt configurável.
 3. `RemoverEnvelopeResposta` — remove eventual eco do envelope apenas nas bordas da resposta.
 
-Mesmo padrão (com prefixo `AI_`) em `Mod_12_AIStructure.bas`: `AI_MontarMensagemDados` (`<<<INICIO_TEXTO_DO_DOCUMENTO>>>`) e `AI_MontarGuardAntiInjecao` (anexado por `MontarPromptEstrutura`); e em `ai/chat_ia.py`: `_wrap_doc_data` e `_with_doc_data_guard` (aplicado em `_call_api`).
+Mesmo padrão (com prefixo `AI_`) em `Mod_12_AIStructure.bas`: `AI_MontarMensagemDados` (`<<<INICIO_TEXTO_DO_DOCUMENTO>>>`) e `AI_MontarGuardAntiInjecao` (anexado por `MontarPromptEstrutura`).
 
 NUNCA remova ou contorne essas garantias.
 
 ## Encoding
 
 - Arquivos `.bas` são **CP1252** (Latin1). NUNCA salve em UTF-8.
-- Após editar, execute: `python scripts/fix_bas_encoding.py`
+- Após editar, normalize com a macro `NormalizarEncodingBas` (`Mod_15_Installer`) se necessário.
 - Linha 1: `Attribute VB_Name = "Mod_XX_..."` (obrigatório para `VBComponents.Import`)
 - Linha 2: `Option Explicit` (obrigatório)
 
@@ -109,10 +111,11 @@ NUNCA remova ou contorne essas garantias.
 
 - Formato de numeração de página: **`Página X de Y`** (aplicado ao parágrafo completo do rodapé com fonte e cor uniformes).
 
-## Importação de Módulos (Contexto Python)
+## Importação de Módulos (Instalador Nativo)
 
-Ao modificar `scripts/import_bas_to_normal.py`:
+Ao modificar `Mod_15_Installer.bas`:
 1. NUNCA use `AddFromString()` — use `VBComponents.Import()`
-2. Decodifique `.bas` como UTF-8 primeiro, CP1252 como fallback
+2. Converta o `.bas` para CP1252 (UTF-8 primeiro, Latin-1 como fallback) antes do `Import()`
 3. Escreva arquivo temporário CP1252 antes de `Import()`
 4. Remova módulo existente com `VBComponents.Remove()` antes de re-importar
+5. Crie backup do `Normal.dotm` (`FileCopy`) antes de qualquer importação

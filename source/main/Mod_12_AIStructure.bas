@@ -33,13 +33,9 @@ Private Const AI_STRUCT_URL As String = _
     "https://openrouter.ai/api/v1/chat/completions"
 
 Private Const AI_STRUCT_PREFIX As String = "AI_STRUCTURE"
-Private Const AI_STRUCT_DEFAULT_MODEL As String = _
-    "openai/gpt-oss-safeguard-20b"
 
-' Modelo fallback (alternativo) - tentado quando o modelo principal
-' nao responde dentro do teto de 10s da tentativa
-Private Const AI_STRUCT_DEFAULT_FALLBACK_MODEL As String = _
-    "meta-llama/llama-3.1-8b-instruct"
+' Chave API e modelos (principal e fallback): ver Mod_14_AIConfig
+' (strings simples do VBA, sem arquivos externos nem DPAPI).
 
 ' Timeouts em milissegundos (resolve, connect, send, receive)
 ' POR TENTATIVA de uso da IA (modelo principal ou fallback);
@@ -143,59 +139,6 @@ Private Const AI_ASSINATURA_MIN As Long = 8
 
 ' Maximo de caracteres da assinatura de ancora
 Private Const AI_ASSINATURA_MAX As Long = 80
-
-' =============================================================================
-' DECLARACOES DA API WINDOWS (DPAPI) - mesma infraestrutura de Mod11
-' =============================================================================
-#If VBA7 Then
-Private Type AI_DATA_BLOB
-    cbData As Long
-    pbData As LongPtr
-End Type
-Private Declare PtrSafe Function AI_CryptUnprotectData _
-    Lib "crypt32.dll" Alias "CryptUnprotectData" ( _
-    ByRef pDataIn As AI_DATA_BLOB, _
-    ByVal ppszDataDescr As LongPtr, _
-    ByVal pOptionalEntropy As LongPtr, _
-    ByVal pvReserved As LongPtr, _
-    ByVal pPromptStruct As LongPtr, _
-    ByVal dwFlags As Long, _
-    ByRef pDataOut As AI_DATA_BLOB _
-    ) As Long
-Private Declare PtrSafe Sub AI_CopyMemory _
-    Lib "kernel32" Alias "RtlMoveMemory" ( _
-    ByRef Destination As Any, _
-    ByRef Source As Any, _
-    ByVal Length As LongPtr)
-Private Declare PtrSafe Function AI_LocalFree _
-    Lib "kernel32" Alias "LocalFree" ( _
-    ByVal hMem As LongPtr _
-    ) As LongPtr
-#Else
-Private Type AI_DATA_BLOB
-    cbData As Long
-    pbData As Long
-End Type
-Private Declare Function AI_CryptUnprotectData _
-    Lib "crypt32.dll" Alias "CryptUnprotectData" ( _
-    ByRef pDataIn As AI_DATA_BLOB, _
-    ByVal ppszDataDescr As Long, _
-    ByVal pOptionalEntropy As Long, _
-    ByVal pvReserved As Long, _
-    ByVal pPromptStruct As Long, _
-    ByVal dwFlags As Long, _
-    ByRef pDataOut As AI_DATA_BLOB _
-    ) As Long
-Private Declare Sub AI_CopyMemory _
-    Lib "kernel32" Alias "RtlMoveMemory" ( _
-    ByRef Destination As Any, _
-    ByRef Source As Any, _
-    ByVal Length As Long)
-Private Declare Function AI_LocalFree _
-    Lib "kernel32" Alias "LocalFree" ( _
-    ByVal hMem As Long _
-    ) As Long
-#End If
 
 ' =============================================================================
 ' FUNCAO PRINCIPAL: IdentifyDocumentStructureWithAI
@@ -1628,49 +1571,17 @@ ErrorHandler: AI_ExtrairArrayUltimo = 0
 End Function
 
 ' =============================================================================
-' CARREGAR CHAVE API (DPAPI) - mesma logica de Mod11RevisionText
+' CARREGAR CHAVE API (Mod_14_AIConfig) - protegida com DPAPI, decifrada em memoria
 ' =============================================================================
 Private Function AI_CarregarChaveAPI() As String
     On Error GoTo ErrorHandler
-    Dim caminhoArquivo As String
-    Dim bytArquivo() As Byte
-    Dim ff As Integer, tamArquivo As Long
-    Dim blobIn As AI_DATA_BLOB, blobOut As AI_DATA_BLOB, resultado As Long
-    #If VBA7 Then
-    Dim pMem As LongPtr
-    #Else
-    Dim pMem As Long
-    #End If
 
-    caminhoArquivo = GetZ7StdProposersDataPath() & "\openrouter.key"
-    If Dir(caminhoArquivo) = "" Then
-        LogMessage AI_STRUCT_PREFIX & ": Arquivo de chave nao encontrado", LOG_LEVEL_WARNING
-        AI_CarregarChaveAPI = "": Exit Function
+    AI_CarregarChaveAPI = AI_GetAPIKey()
+    If Len(AI_CarregarChaveAPI) > 0 Then
+        LogMessage AI_STRUCT_PREFIX & ": Chave API carregada (Mod_14_AIConfig)", LOG_LEVEL_DEBUG
+    Else
+        LogMessage AI_STRUCT_PREFIX & ": Chave API nao configurada em Mod_14_AIConfig", LOG_LEVEL_WARNING
     End If
-
-    ff = FreeFile
-    Open caminhoArquivo For Binary Access Read As #ff
-    tamArquivo = LOF(ff)
-    If tamArquivo = 0 Then Close #ff: AI_CarregarChaveAPI = "": Exit Function
-    ReDim bytArquivo(0 To tamArquivo - 1)
-    Get #ff, , bytArquivo
-    Close #ff
-
-    blobIn.cbData = tamArquivo
-    blobIn.pbData = VarPtr(bytArquivo(0))
-    resultado = AI_CryptUnprotectData(blobIn, 0, 0, 0, 0, 0, blobOut)
-    If resultado = 0 Then
-        LogMessage AI_STRUCT_PREFIX & ": Falha DPAPI", LOG_LEVEL_ERROR
-        AI_CarregarChaveAPI = "": Exit Function
-    End If
-
-    Dim chaveDecrypt() As Byte
-    ReDim chaveDecrypt(0 To blobOut.cbData - 1)
-    AI_CopyMemory chaveDecrypt(0), ByVal blobOut.pbData, blobOut.cbData
-    AI_LocalFree blobOut.pbData
-    AI_CarregarChaveAPI = AI_BytesParaStringUTF8(chaveDecrypt)
-
-    LogMessage AI_STRUCT_PREFIX & ": Chave API descriptografada (" & Len(AI_CarregarChaveAPI) & " chars)", LOG_LEVEL_DEBUG
 
     Exit Function
 ErrorHandler:
@@ -1679,56 +1590,29 @@ ErrorHandler:
 End Function
 
 ' =============================================================================
-' CARREGAR MODELO IA
+' CARREGAR MODELO IA (Mod_14_AIConfig)
 ' =============================================================================
 Private Function AI_CarregarModelo() As String
     On Error GoTo ErrorHandler
-    Dim caminhoArquivo As String, ff As Integer, conteudo As String
-    caminhoArquivo = GetZ7StdProposersDataPath() & "\selected_model.txt"
-    If Dir(caminhoArquivo) <> "" Then
-        ff = FreeFile
-        Open caminhoArquivo For Input As #ff
-        If Not EOF(ff) Then Line Input #ff, conteudo
-        Close #ff
-        conteudo = Trim(conteudo)
-        If Len(conteudo) > 0 Then
-            LogMessage AI_STRUCT_PREFIX & ": Modelo carregado do arquivo: " & conteudo, LOG_LEVEL_DEBUG
-            AI_CarregarModelo = conteudo
-            Exit Function
-        End If
-    End If
-    AI_CarregarModelo = AI_STRUCT_DEFAULT_MODEL
-    LogMessage AI_STRUCT_PREFIX & ": Modelo padrao: " & AI_STRUCT_DEFAULT_MODEL, LOG_LEVEL_DEBUG
+
+    AI_CarregarModelo = AI_GetModeloPrincipal()
+    LogMessage AI_STRUCT_PREFIX & ": Modelo: " & AI_CarregarModelo, LOG_LEVEL_DEBUG
     Exit Function
-ErrorHandler: AI_CarregarModelo = AI_STRUCT_DEFAULT_MODEL
+ErrorHandler: AI_CarregarModelo = AI_GetModeloPrincipal()
 End Function
 
 ' =============================================================================
-' CARREGAR MODELO FALLBACK IA
+' CARREGAR MODELO FALLBACK IA (Mod_14_AIConfig)
 ' =============================================================================
-' Le selected_fallback_model.txt (gravado pelo config_prompt.py).
-' Retorna AI_STRUCT_DEFAULT_FALLBACK_MODEL se o arquivo nao existir.
+' Retorna o modelo fallback configurado em AI_MODELS_CONFIG.
 ' =============================================================================
 Private Function AI_CarregarModeloFallback() As String
     On Error GoTo ErrorHandler
-    Dim caminhoArquivo As String, ff As Integer, conteudo As String
-    caminhoArquivo = GetZ7StdProposersDataPath() & "\selected_fallback_model.txt"
-    If Dir(caminhoArquivo) <> "" Then
-        ff = FreeFile
-        Open caminhoArquivo For Input As #ff
-        If Not EOF(ff) Then Line Input #ff, conteudo
-        Close #ff
-        conteudo = Trim(conteudo)
-        If Len(conteudo) > 0 Then
-            LogMessage AI_STRUCT_PREFIX & ": Modelo fallback carregado do arquivo: " & conteudo, LOG_LEVEL_DEBUG
-            AI_CarregarModeloFallback = conteudo
-            Exit Function
-        End If
-    End If
-    AI_CarregarModeloFallback = AI_STRUCT_DEFAULT_FALLBACK_MODEL
-    LogMessage AI_STRUCT_PREFIX & ": Modelo fallback padrao: " & AI_STRUCT_DEFAULT_FALLBACK_MODEL, LOG_LEVEL_DEBUG
+
+    AI_CarregarModeloFallback = AI_GetModeloFallback()
+    LogMessage AI_STRUCT_PREFIX & ": Modelo fallback: " & AI_CarregarModeloFallback, LOG_LEVEL_DEBUG
     Exit Function
-ErrorHandler: AI_CarregarModeloFallback = AI_STRUCT_DEFAULT_FALLBACK_MODEL
+ErrorHandler: AI_CarregarModeloFallback = AI_GetModeloFallback()
 End Function
 
 ' =============================================================================
@@ -1945,7 +1829,7 @@ Public Sub DiagnosticarEstruturaIA()
         MsgBox _
             "A chave do OpenRouter nao foi configurada." & _
             vbCrLf & vbCrLf & _
-            "Configure-a na interface config_prompt.", _
+            "Execute a macro AI_ProtegerChave (Mod_14_AIConfig).", _
             vbCritical, "Chave nao configurada"
         Exit Sub
     End If

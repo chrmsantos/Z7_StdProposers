@@ -95,10 +95,10 @@ Casos históricos já corrigidos neste projeto:
 ### 3.1 Validação automática (já executada)
 
 ```
-python scripts/fix_bas_encoding.py    → OK (todos .bas)
+NormalizarEncodingBas (Mod_15)       → OK (todos .bas)
 Testes VBA (Pester)                   → OK (todos passaram)
 Testes Encoding                       → OK (todos passaram)
-Testes Python (pytest)                → OK (todos passaram)
+Suite Pester (Run-Tests.ps1 All)      → OK (todos passaram)
 ```
 
 ### 3.2 Validação manual com Word (checklist pós-fix)

@@ -3,94 +3,106 @@ Option Explicit
 
 ' Mod_06_WordMacro.bas
 ' =============================================================================
-' Z7_STDPROPOSERS - Sistema de Padronizacao de Proposituras Legislativas
+' Z7_STDPROPOSERS - CONFIGURACAO DE IA (DIALOGO NATIVO)
 ' =============================================================================
 ' Licenca: GNU GPLv3 (https://www.gnu.org/licenses/gpl-3.0.html)
 ' Autor: Christian Martin dos Santos (chrmsantos@protonmail.com)
 ' =============================================================================
-' Macros para integrar o Word com os apps da suite Z7 StdProposers AI
-' ============================================================
-' ResolverComando: monta o comando para um app da suite Z7.
-'   appName  - nome do executavel sem extensao (ex: "correct_grammar")
-'   Retorna o comando pronto para WScript.Shell.Run, ou "" se nao encontrado.
-' ============================================================
-Private Function ResolverComando(appName As String) As String
-    Dim base As String
-    base = Environ$("LOCALAPPDATA") & "\Z7\Apps\Z7_StdProposers\ai\"
+' Dialogo 100% VBA para consulta da configuracao de IA. A configuracao
+' (chave API, modelos e prompt de correcao gramatical) vive em strings
+' simples do modulo Mod_14_AIConfig - editadas na instalacao ou no editor
+' VBA. Nao ha aplicativos externos, scripts nem arquivos de configuracao.
+'
+' ENTRYPOINTS (compatibilidade com a ribbon):
+'   - ConfigurarPrompt : mostra a configuracao atual e abre o editor
+'     (o alias legado ConfigurarPromptGemini fica em Mod_04_Main)
+' =============================================================================
 
-    ' 1. Executavel compilado (instalado via Install.ps1) -- preferencial.
-    Dim caminhoExe As String
-    caminhoExe = base & appName & "\" & appName & ".exe"
-    If Dir(caminhoExe) <> "" Then
-        ResolverComando = """" & caminhoExe & """"
-        Exit Function
-    End If
-
-    ' 2. Fallback: script .py com pyw -3 (ambiente de desenvolvimento).
-    Dim caminhoScript As String
-    caminhoScript = base & appName & ".py"
-    If Dir(caminhoScript) <> "" Then
-        ResolverComando = "pyw -3 """ & caminhoScript & """"
-        Exit Function
-    End If
-
-    ResolverComando = ""
-End Function
-
-' ============================================================
-' AbrirChatIA
-'   Abre a interface de chat com contexto do documento ativo.
-' ============================================================
-Sub AbrirChatIA()
+' =============================================================================
+' CONFIGURACAO DE IA - DIALOGO PRINCIPAL
+' =============================================================================
+' Mostra o estado atual da configuracao e oferece abertura do editor VBA
+' focado no modulo Mod_14_AIConfig para alteracoes.
+' =============================================================================
+Public Sub ConfigurarPrompt()
     On Error GoTo ErrorHandler
 
-    Dim objShell As Object
-    Dim comandoExecucao As String
+    Dim msg As String
+    Dim statusChave As String
+    Dim resposta As VbMsgBoxResult
 
-    comandoExecucao = ResolverComando("chat_ia")
-
-    If comandoExecucao = "" Then
-        MsgBox "Executavel 'chat_ia' nao encontrado." & vbCrLf & _
-               "Execute 'Install.ps1' para instalar os executaveis.", _
-               vbExclamation, "Z7 StdProposers"
-        Exit Sub
+    If AI_APIKeyConfigurada() Then
+        statusChave = "configurada (" & Len(AI_GetAPIKey()) & " caracteres)"
+    Else
+        statusChave = "NAO configurada"
     End If
 
-    Set objShell = CreateObject("WScript.Shell")
-    ' Chat nao bloqueia o Word (False): janela fica aberta enquanto o usuario trabalha.
-    objShell.Run comandoExecucao, 0, False
+    msg = "CONFIGURACAO DE IA" & vbCrLf & _
+          "Modulo: Mod_14_AIConfig" & vbCrLf & vbCrLf & _
+          "Chave API (protegida com DPAPI): " & statusChave & vbCrLf & _
+          "Modelo principal: " & AI_GetModeloPrincipal() & vbCrLf & _
+          "Modelo fallback:  " & AI_GetModeloFallback() & vbCrLf & vbCrLf & _
+          "Os prompts tambem vivem em Mod_14_AIConfig:" & vbCrLf & _
+          "  - AI_GetPromptCorrecaoGramatical (revisao gramatical)" & vbCrLf & vbCrLf & _
+          "Para ALTERAR qualquer valor, edite as constantes e funcoes de" & vbCrLf & _
+          "Mod_14_AIConfig no editor VBA (Alt+F11) e recompile o projeto" & vbCrLf & _
+          "(menu Debug > Compile)."
+
+    If Not AI_APIKeyConfigurada() Then
+        msg = msg & vbCrLf & vbCrLf & _
+              "ATENCAO: a chave API nao foi configurada. Execute a macro" & vbCrLf & _
+              "AI_ProtegerChave para cadastrar a chave (protegida com DPAPI)."
+    End If
+
+    resposta = MsgBox(msg, vbInformation + vbOKCancel, "Z7 StdProposers - Configuracao de IA")
+
+    If resposta = vbOK Then
+        AbrirEditorModuloConfig
+    End If
 
     Exit Sub
 
 ErrorHandler:
-    MsgBox "Erro ao abrir Chat IA: " & Err.Description, vbCritical, "Erro de Execucao"
+    MsgBox "Erro ao exibir a configuracao: " & Err.Description, _
+        vbCritical, "Z7 StdProposers"
 End Sub
 
-' ============================================================
-' ConfigurarPrompt
-'   Abre a interface de configuracao do prompt Gemini.
-' ============================================================
-Sub ConfigurarPrompt()
+' =============================================================================
+' ABRE O EDITOR VBA FOCADO EM Mod_14_AIConfig
+' =============================================================================
+' Requer "Confiar no acesso ao modelo de objeto do projeto VBA"; se a
+' confianca nao estiver habilitada, apenas torna o editor visivel.
+' =============================================================================
+Private Sub AbrirEditorModuloConfig()
     On Error GoTo ErrorHandler
 
-    Dim objShell As Object
-    Dim comandoExecucao As String
+    Dim vbProj As Object
+    Dim comp As Object
+    Dim i As Long
+    Dim j As Long
 
-    comandoExecucao = ResolverComando("config_prompt")
+    Application.VBE.MainWindow.Visible = True
 
-    If comandoExecucao = "" Then
-        MsgBox "Executavel 'config_prompt' nao encontrado." & vbCrLf & _
-               "Execute 'Install.ps1' para instalar os executaveis.", _
-               vbExclamation, "Z7 StdProposers"
-        Exit Sub
-    End If
+    For i = 1 To Application.VBE.VBProjects.Count
+        Set vbProj = Application.VBE.VBProjects.Item(i)
+        For j = 1 To vbProj.VBComponents.Count
+            Set comp = vbProj.VBComponents.Item(j)
+            If comp.Name = "Mod_14_AIConfig" Then
+                comp.Activate
+                LogMessage "Editor VBA aberto em Mod_14_AIConfig", LOG_LEVEL_INFO
+                Exit Sub
+            End If
+        Next
+    Next
 
-    Set objShell = CreateObject("WScript.Shell")
-    objShell.Run comandoExecucao, 0, False
-
+    MsgBox "Nao foi possivel localizar Mod_14_AIConfig no projeto VBA." & vbCrLf & _
+           "Abra o editor (Alt+F11) e localize o modulo manualmente.", _
+           vbExclamation, "Z7 StdProposers"
     Exit Sub
 
 ErrorHandler:
-    MsgBox "Erro ao abrir Configurar Prompt: " & Err.Description, vbCritical, "Erro de Execucao"
+    MsgBox "Editor VBA aberto. Localize manualmente o modulo Mod_14_AIConfig." & vbCrLf & _
+           "(Se necessario, habilite 'Confiar no acesso ao modelo de objeto do " & _
+           "projeto VBA' nas opcoes do Word.)", _
+           vbInformation, "Z7 StdProposers"
 End Sub
-

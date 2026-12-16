@@ -463,59 +463,60 @@ Configuracao do sistema
     }
 
     # =========================================================================
-    # Anti-regression: import_bas_to_normal.py and .bas file integrity
-    # See .clinerules/02-vba-coding.md (Importação de Módulos) and
-    # .clinerules/03-python-coding.md (VBA module import encoding rule).
-    # These tests prevent the recurring bug where Attribute VB_Name is not
-    # processed (causing unnamed modules and compile errors) and where UTF-8
-    # content is silently garbled by CP1252 decoding.
+    # Anti-regression: instalador nativo (Mod_15_Installer.bas) e integridade
+    # dos .bas. Ver .clinerules/02-vba-coding.md (Importacao de Modulos).
+    # Estes testes impedem o bug recorrente em que o Attribute VB_Name nao e
+    # processado (modulos sem nome e erros de compilacao) e em que conteudo
+    # UTF-8 e silenciosamente corrompido por decodificacao CP1252.
     # =========================================================================
     Context 'Import de Modulos VBA (anti-regressao)' {
 
-        $script:importScript = Join-Path $projectRoot 'scripts\import_bas_to_normal.py'
-        $script:importContent = $null
-        if (Test-Path $script:importScript) {
-            $script:importContent = Get-Content $script:importScript -Raw -Encoding UTF8
+        $script:installerBas = Join-Path $projectRoot 'source\main\Mod_15_Installer.bas'
+        $script:installerContent = $null
+        if (Test-Path $script:installerBas) {
+            $script:installerContent = Get-Content $script:installerBas -Raw -Encoding UTF8
         }
 
-        It 'import_bas_to_normal.py existe' {
-            Test-Path $script:importScript | Should Be $true
+        It 'Mod_15_Installer.bas existe' {
+            Test-Path $script:installerBas | Should Be $true
         }
 
-        It 'import_bas_to_normal.py NAO usa AddFromString (Attribute VB_Name nao e processado)' {
-            $script:importContent | Should Not BeNullOrEmpty
-            # Match only actual method calls (.AddFromString), not comment mentions
-            $codeLines = $script:importContent -split "`n" | Where-Object {
-                $_.TrimStart() -notmatch '^\s*#' -and $_ -match 'AddFromString'
+        It 'Instalador NAO usa AddFromString (Attribute VB_Name nao e processado)' {
+            $script:installerContent | Should Not BeNullOrEmpty
+            $codeLines = $script:installerContent -split "`n" | Where-Object {
+                $_.TrimStart() -notmatch "^\s*'" -and $_ -match 'AddFromString'
             }
             $codeLines.Count | Should Be 0
         }
 
-        It 'import_bas_to_normal.py usa VBComponents.Import' {
-            $script:importContent | Should Not BeNullOrEmpty
-            $script:importContent | Should Match 'VBComponents\.Import'
+        It 'Instalador usa VBComponents.Import' {
+            $script:installerContent | Should Not BeNullOrEmpty
+            $script:installerContent | Should Match 'VBComponents\.Import'
         }
 
-        It 'import_bas_to_normal.py decodifica UTF-8 primeiro (nao CP1252)' {
-            $script:importContent | Should Not BeNullOrEmpty
-            # Must try UTF-8 before CP1252: find the position of each decode call
-            $utf8Idx = $script:importContent.IndexOf('decode("utf-8")')
-            $cp1252Idx = $script:importContent.IndexOf('decode("cp1252")')
-            if ($utf8Idx -lt 0) { $utf8Idx = $script:importContent.IndexOf("decode('utf-8')") }
-            if ($cp1252Idx -lt 0) { $cp1252Idx = $script:importContent.IndexOf("decode('cp1252')") }
+        It 'Instalador le UTF-8 primeiro e faz fallback para Latin-1' {
+            $script:installerContent | Should Not BeNullOrEmpty
+            # Deve tentar UTF-8 antes do Latin-1 na leitura dos .bas
+            $utf8Idx = $script:installerContent.IndexOf('"utf-8"')
+            $latinIdx = $script:installerContent.IndexOf('"iso-8859-1"')
             $utf8Idx | Should BeGreaterThan -1
-            $cp1252Idx | Should BeGreaterThan -1
-            $utf8Idx | Should BeLessThan $cp1252Idx
+            $latinIdx | Should BeGreaterThan -1
+            $utf8Idx | Should BeLessThan $latinIdx
         }
 
-        It 'import_bas_to_normal.py usa Remove antes de re-importar modulo existente' {
-            $script:importContent | Should Not BeNullOrEmpty
-            $script:importContent | Should Match 'VBComponents\.Remove'
+        It 'Instalador usa Remove antes de re-importar modulo existente' {
+            $script:installerContent | Should Not BeNullOrEmpty
+            $script:installerContent | Should Match 'VBComponents\.Remove'
         }
 
-        It 'import_bas_to_normal.py grava arquivo temporario em CP1252 para Import' {
-            $script:importContent | Should Not BeNullOrEmpty
-            $script:importContent | Should Match 'encoding.*cp1252'
+        It 'Instalador grava arquivo temporario em CP1252 para Import' {
+            $script:installerContent | Should Not BeNullOrEmpty
+            $script:installerContent | Should Match 'iso-8859-1'
+        }
+
+        It 'Instalador cria backup do Normal.dotm antes de importar' {
+            $script:installerContent | Should Not BeNullOrEmpty
+            $script:installerContent | Should Match 'FazerBackupNormal'
         }
 
         It 'Todos os .bas comecam com Attribute VB_Name na linha 1' {

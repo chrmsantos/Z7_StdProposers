@@ -109,51 +109,6 @@ Public Function DetectSpecialParagraph(cleanText As String, ByRef specialType As
     End If
 End Function
 
-'================================================================================
-' CALCULO DE PROGRESSO BASEADO EM ETAPAS
-
-'================================================================================
-' SAFE FIND/REPLACE OPERATIONS
-'================================================================================
-Public Function SafeFindReplace(doc As Document, findText As String, replaceText As String, Optional useWildcards As Boolean = False) As Long
-    On Error GoTo ErrorHandler
-
-    Dim findCount As Long
-    findCount = 0
-
-    ' Configuracao segura de Find/Replace
-    With doc.Range.Find
-        .ClearFormatting
-        .Replacement.ClearFormatting
-        .text = findText
-        .Replacement.text = replaceText
-        .Forward = True
-        .Wrap = wdFindContinue
-        .Format = False
-        .MatchCase = False
-        .MatchWholeWord = False
-        .MatchWildcards = useWildcards  ' Parametro controlado
-        .MatchSoundsLike = False
-        .MatchAllWordForms = False
-
-        ' Executa a substituicao e conta ocorrencias
-        Do While .Execute(Replace:=True)
-            findCount = findCount + 1
-            ' Limite de seguranca para evitar loops infinitos
-            If findCount > 10000 Then
-                LogMessage "Limite de substituicoes atingido para: " & findText, LOG_LEVEL_WARNING
-                Exit Do
-            End If
-        Loop
-    End With
-
-    SafeFindReplace = findCount
-    Exit Function
-
-ErrorHandler:
-    SafeFindReplace = 0
-    LogMessage "Erro na operacao Find/Replace: " & findText & " -> " & replaceText & " | " & Err.Description, LOG_LEVEL_WARNING
-End Function
 
 '--------------------------------------------------------------------------------
 ' SafeReplaceText - Substitui o texto de um range mantendo a formata��o original

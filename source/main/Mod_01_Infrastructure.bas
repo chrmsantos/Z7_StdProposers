@@ -18,7 +18,6 @@ Public Const wdAlignParagraphLeft As Long = 0
 Public Const wdAlignParagraphCenter As Long = 1
 Public Const wdAlignParagraphJustify As Long = 3
 Public Const wdLineSpaceSingle As Long = 0
-Public Const wdLineSpace1pt5 As Long = 1
 Public Const wdLineSpacingMultiple As Long = 5
 Public Const wdStatisticPages As Long = 2
 Public Const wdStatisticLines As Long = 1
@@ -63,24 +62,13 @@ Public Const HEADER_IMAGE_MAX_WIDTH_CM As Double = 21
 Public Const HEADER_IMAGE_TOP_MARGIN_CM As Double = 0.7
 Public Const HEADER_IMAGE_HEIGHT_RATIO As Double = 0.19
 
-
-
-' Caminho para o executavel de configuracao do prompt do Gemini
-Public Const PROMPT_CONFIG_SCRIPT_RELATIVE_PATH As String = "\AppData\Local\Z7\Apps\Z7_StdProposers\ai\config_prompt\config_prompt.exe"
-
-' Caminho para o executavel de chat em tempo real com a IA
-Public Const CHAT_IA_SCRIPT_RELATIVE_PATH As String = "\AppData\Local\Z7\Apps\Z7_StdProposers\ai\chat_ia\chat_ia.exe"
-
-
-
 '================================================================================
 ' Flag global para indicar se estamos dentro de um UndoRecord (evita DoEvents parasitas)
 Public undoRecordActive As Boolean
 ' CONSTANTES DE SISTEMA
 '================================================================================
 Public Const MIN_SUPPORTED_VERSION As Long = 14
-Public Const Z7_STDPROPOSERS_VERSION As String = "10.8.1"
-Public Const REQUIRED_STRING As String = "$NUMERO$/$ANO$"
+Public Const Z7_STDPROPOSERS_VERSION As String = "11.3.0"
 Public Const MAX_BACKUP_FILES As Long = 10
 Public Const DEBUG_MODE As Boolean = False
 
@@ -89,8 +77,6 @@ Public Const LOG_LEVEL_WARNING As Long = 2
 Public Const LOG_LEVEL_ERROR As Long = 3
 Public Const LOG_BUFFER_FLUSH_SECONDS As Long = 5
 
-Public Const MAX_RETRY_ATTEMPTS As Long = 3
-Public Const RETRY_DELAY_MS As Long = 1000
 Public Const MAX_LOOP_ITERATIONS As Long = 1000
 Public Const MAX_INITIAL_PARAGRAPHS_TO_SCAN As Long = 50
 
@@ -101,13 +87,9 @@ Public Const JUSTIFICATIVA_TEXT As String = "justificativa"
 '================================================================================
 ' CONSTANTES DE IDENTIFICACAO DE ELEMENTOS ESTRUTURAIS
 '================================================================================
-Public Const TITULO_MIN_LENGTH As Long = 15
 Public Const EMENTA_MIN_LEFT_INDENT As Single = 6
-Public Const PLENARIO_TEXT As String = "plenario"
 Public Const ANEXO_TEXT_SINGULAR As String = "anexo"
 Public Const ANEXO_TEXT_PLURAL As String = "anexos"
-Public Const ASSINATURA_PARAGRAPH_COUNT As Long = 3
-Public Const ASSINATURA_BLANK_LINES_BEFORE As Long = 2
 
 '================================================================================
 ' CONSTANTES DA BARRA DE PROGRESSO ASCII
@@ -209,26 +191,6 @@ Public Type ViewSettings
 End Type
 
 Public originalViewSettings As ViewSettings
-
-Public Type ListFormatInfo
-    paraIndex As Long
-    HasList As Boolean
-    ListType As Long
-    ListLevelNumber As Long
-    ListString As String
-End Type
-
-Public savedListFormats() As ListFormatInfo
-Public listFormatCount As Long
-
-' Backup de paragrafos centralizados antes do processamento
-Public Type CenteredParaInfo
-    paraIndex As Long
-    originalText As String  ' Usado como chave de identificacao (primeiros 50 chars)
-End Type
-
-Public savedCenteredParas() As CenteredParaInfo
-Public centeredParaCount As Long
 
 '================================================================================
 ' VARIAVEIS DE IDENTIFICACAO DE ELEMENTOS ESTRUTURAIS
@@ -405,7 +367,7 @@ Public Sub EmergencyRecovery()
             End If
         End If
         Err.Clear
-        ' NAO resetamos undoRecordActive aqui — CleanUp fara isso
+        ' NAO resetamos undoRecordActive aqui ? CleanUp fara isso
         ' apos restaurar ScreenUpdating e ScreenRefresh, prevenindo
         ' DoEvents parasitas entre EndCustomRecord e SetAppState
         LogMessage "UndoRecord (undoRecordActive) fechado durante recuperacao de emergencia", LOG_LEVEL_WARNING
@@ -717,18 +679,6 @@ Public Function GetZ7StdProposersLogsPath() As String
     GetZ7StdProposersLogsPath = Environ("USERPROFILE") & "\AppData\Local\Z7\Apps\Z7_StdProposers\setup\logs"
 End Function
 
-' Caminho para o diretorio de dados do usuario (config_prompt, chave API, modelo IA).
-' Espelho de z7_logging.get_data_dir() no Python.
-Public Function GetZ7StdProposersDataPath() As String
-    Dim userProfile As String
-    userProfile = Environ$("USERPROFILE")
-    If Len(userProfile) > 0 Then
-        GetZ7StdProposersDataPath = userProfile & "\AppData\Local\Z7\Apps\Z7_StdProposers\setup"
-    Else
-        GetZ7StdProposersDataPath = Environ$("LOCALAPPDATA") & "\Z7\Apps\Z7_StdProposers\setup"
-    End If
-End Function
-
 Public Sub EnsureZ7StdProposersFolders()
     On Error Resume Next
 
@@ -884,34 +834,6 @@ Public Function ParagraphHasMultipleLines(para As Paragraph) As Boolean
 
 ErrorHandler:
     ParagraphHasMultipleLines = True
-End Function
-
-Public Function SafeSetParagraphFormat(para As Paragraph, alignment As Long, leftIndent As Single, firstLineIndent As Single) As Boolean
-    On Error GoTo ErrorHandler
-
-    ' REGRA MULTI-LINHA: nao aplica centralizacao nem recuo esquerdo/primeira linha = 0
-    ' em paragrafo com mais de 1 linha
-    Dim isMultiLine As Boolean
-    isMultiLine = ParagraphHasMultipleLines(para)
-
-    With para.Format
-        If alignment >= 0 Then
-            If Not (isMultiLine And alignment = wdAlignParagraphCenter) Then .alignment = alignment
-        End If
-        If leftIndent >= 0 Then
-            If Not (isMultiLine And leftIndent = 0) Then .leftIndent = leftIndent
-        End If
-        If firstLineIndent >= 0 Then
-            If Not (isMultiLine And firstLineIndent = 0) Then .firstLineIndent = firstLineIndent
-        End If
-    End With
-
-    SafeSetParagraphFormat = True
-    Exit Function
-
-ErrorHandler:
-    SafeSetParagraphFormat = False
-    LogMessage "Erro ao aplicar formatacao de paragrafo: " & Err.Description, LOG_LEVEL_WARNING
 End Function
 
 Public Function SafeHasVisualContent(para As Paragraph) As Boolean
@@ -1131,26 +1053,6 @@ Public Function MinOfThree(a As Long, b As Long, c As Long) As Long
     MinOfThree = a
     If b < MinOfThree Then MinOfThree = b
     If c < MinOfThree Then MinOfThree = c
-End Function
-
-'================================================================================
-' CONTA DIGITOS EM UMA STRING
-'================================================================================
-Public Function CountDigitsInString(text As String) As Long
-    On Error Resume Next
-    CountDigitsInString = 0
-
-    Dim i As Long
-    Dim count As Long
-
-    count = 0
-    For i = 1 To Len(text)
-        If Mid(text, i, 1) Like "[0-9]" Then
-            count = count + 1
-        End If
-    Next i
-
-    CountDigitsInString = count
 End Function
 
 

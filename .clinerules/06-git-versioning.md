@@ -13,7 +13,7 @@ paths:
 1. **Leia** `VERSION` para saber a versão atual.
 2. **Incremente** conforme SemVer (MAJOR.MINOR.PATCH):
    - **MAJOR**: Reestruturação de módulos, breaking changes na API VBA.
-   - **MINOR**: Novos módulos VBA, novas features no Python, novos testes.
+   - **MINOR**: Novos módulos VBA, novas features, novos testes.
    - **PATCH**: Correções de bugs, melhorias de encoding, ajustes de logging.
 3. **Atualize** `VERSION` E `Mod_01_Infrastructure.bas` (`Z7_STDPROPOSERS_VERSION`).
 4. **Commit** com a mensagem: `v<VERSION>: <descrição curta>`
@@ -53,16 +53,13 @@ v8.10.1: preservacao robusta de formatacao na revisao de texto
 
 ## Gitignore
 
-- `ai/build/` — NÃO incluir no gitignore (cache Analysis-00.toc evita bug Python 3.14)
-- `ai/dist/` — limpo após build, não commitado
-- `dist/` — artefatos de release (zip + exe), commitados na release
-- `*.pyc`, `__pycache__/` — ignorados
+- `dist/` — artefatos de release, commitados na release
+- `*.log` — logs de execução, ignorados
 
 ## Antes de Push
 
 Checklist:
 - [ ] `VERSION` atualizado
 - [ ] `Mod_01_Infrastructure.bas` com `Z7_STDPROPOSERS_VERSION` coincidente
-- [ ] `python scripts/fix_bas_encoding.py` executado
 - [ ] `Run-Tests.ps1 -TestSuite All -NoProgress` — TODOS passando
 - [ ] Mensagem de commit no padrão

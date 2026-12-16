@@ -32,17 +32,3 @@ jobs:
       - name: Run All integrity tests
         shell: pwsh
         run: .\tests\Run-Tests.ps1 -TestSuite All -NoProgress
-
-  python-tests:
-    name: Python unit tests
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.x"
-
-      - name: Run z7_logging unit tests
-        shell: pwsh
-        run: python -m unittest tests.python.test_z7_logging -v

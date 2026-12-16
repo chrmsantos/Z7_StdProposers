@@ -43,6 +43,15 @@ Describe 'Z7_STDPROPOSERS - Testes de Integridade' {
             ($basFiles.Name -contains 'Mod_11_RevisionText.bas') | Should Be $true
             ($basFiles.Name -contains 'Mod_12_AIStructure.bas') | Should Be $true
             ($basFiles.Name -contains 'Mod_13_EmentaCoherence.bas') | Should Be $true
+            ($basFiles.Name -contains 'Mod_14_AIConfig.bas') | Should Be $true
+            ($basFiles.Name -contains 'Mod_15_Installer.bas') | Should Be $true
+        }
+
+        It 'Projeto nao contem nenhum arquivo Python' {
+            $root = Get-RepoRoot
+            $pyFiles = Get-ChildItem -Path $root -Recurse -File -Filter *.py -ErrorAction SilentlyContinue |
+                Where-Object { $_.FullName -notmatch '\\\.git\\' }
+            $pyFiles | Should BeNullOrEmpty
         }
 
         It 'Nao existam backups duplicados com mesmo tamanho' {

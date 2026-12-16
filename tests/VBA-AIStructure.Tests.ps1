@@ -280,9 +280,11 @@ Describe 'Z7_STDPROPOSERS - Mod_12_AIStructure' {
 
 
 
-        It 'Define AI_STRUCT_DEFAULT_MODEL' {
+        It 'Config de modelos delegada a Mod_14_AIConfig' {
 
-            $script:mod12Content | Should Match 'AI_STRUCT_DEFAULT_MODEL'
+            $script:mod12Content | Should Match 'AI_GetModeloPrincipal'
+
+            $script:mod12Content | Should Match 'AI_GetModeloFallback'
 
         }
 
@@ -322,45 +324,39 @@ Describe 'Z7_STDPROPOSERS - Mod_12_AIStructure' {
 
 
 
-    Context 'Declaracoes Windows API (DPAPI)' {
+    Context 'Configuracao de IA via Mod_14_AIConfig (delegacao centralizada)' {
 
-        It 'Declara tipo AI_DATA_BLOB' {
+        It 'Mod_12 nao implementa DPAPI nem le arquivo de chave (delega a Mod_14)' {
 
-            $script:mod12Content | Should Match 'Private Type AI_DATA_BLOB'
+            $script:mod12Content | Should Not Match 'CryptUnprotectData'
 
-        }
+            $script:mod12Content | Should Not Match 'AI_DATA_BLOB'
 
-
-
-        It 'Declara AI_CryptUnprotectData com PtrSafe para VBA7' {
-
-            $script:mod12Content | Should Match 'Declare PtrSafe Function AI_CryptUnprotectData'
+            $script:mod12Content | Should Not Match 'openrouter\.key'
 
         }
 
 
 
-        It 'Declara AI_CopyMemory com PtrSafe para VBA7' {
+        It 'AI_CarregarChaveAPI usa AI_GetAPIKey de Mod_14_AIConfig' {
 
-            $script:mod12Content | Should Match 'Declare PtrSafe Sub AI_CopyMemory'
+            $match = [regex]::Match($script:mod12Content, 'Private Function AI_CarregarChaveAPI[\s\S]*?End Function')
 
-        }
+            $match.Success | Should Be $true
 
-
-
-        It 'Declara AI_LocalFree com PtrSafe para VBA7' {
-
-            $script:mod12Content | Should Match 'Declare PtrSafe Function AI_LocalFree'
+            $match.Value | Should Match 'AI_GetAPIKey'
 
         }
 
 
 
-        It 'Tem fallback para VBA6 (sem PtrSafe)' {
+        It 'AI_CarregarModelo usa AI_GetModeloPrincipal de Mod_14_AIConfig' {
 
-            $script:mod12Content | Should Match '#Else'
+            $match = [regex]::Match($script:mod12Content, 'Private Function AI_CarregarModelo[\s\S]*?End Function')
 
-            $script:mod12Content | Should Match 'Declare Function AI_CryptUnprotectData'
+            $match.Success | Should Be $true
+
+            $match.Value | Should Match 'AI_GetModeloPrincipal'
 
         }
 
@@ -498,9 +494,9 @@ Describe 'Z7_STDPROPOSERS - Mod_12_AIStructure' {
 
 
 
-        It 'Registra chave API descriptografada' {
+        It 'Registra chave API carregada via Mod_14_AIConfig' {
 
-            $script:mod12Content | Should Match 'Chave API descriptografada'
+            $script:mod12Content | Should Match 'Chave API carregada'
 
         }
 
@@ -508,15 +504,15 @@ Describe 'Z7_STDPROPOSERS - Mod_12_AIStructure' {
 
         It 'Registra modelo carregado' {
 
-            $script:mod12Content | Should Match 'Modelo carregado do arquivo'
+            $script:mod12Content | Should Match 'Modelo: '
 
         }
 
 
 
-        It 'Registra modelo padrao' {
+        It 'Registra modelo fallback' {
 
-            $script:mod12Content | Should Match 'Modelo padrao'
+            $script:mod12Content | Should Match 'Modelo fallback'
 
         }
 
@@ -658,9 +654,11 @@ Describe 'Z7_STDPROPOSERS - Mod_12_AIStructure' {
 
     Context 'Integracao com infraestrutura do projeto' {
 
-        It 'Usa GetZ7StdProposersDataPath de Mod_01_Infrastructure' {
+        It 'Usa configuracao centralizada de Mod_14_AIConfig' {
 
-            $script:mod12Content | Should Match 'GetZ7StdProposersDataPath'
+            $script:mod12Content | Should Match 'AI_GetAPIKey'
+
+            $script:mod12Content | Should Match 'AI_GetModeloFallback'
 
         }
 
@@ -1023,11 +1021,9 @@ Describe 'Z7_STDPROPOSERS - Mod_12_AIStructure' {
 
     Context 'Fallback de modelo e teto de 10s por tentativa' {
 
-        It 'Define AI_STRUCT_DEFAULT_FALLBACK_MODEL' {
+        It 'Modelo fallback vem de Mod_14_AIConfig' {
 
-            $script:mod12Content | Should Match 'AI_STRUCT_DEFAULT_FALLBACK_MODEL'
-
-            $script:mod12Content | Should Match 'meta-llama/llama-3\.1-8b-instruct'
+            $script:mod12Content | Should Match 'AI_GetModeloFallback'
 
         }
 
@@ -1041,15 +1037,13 @@ Describe 'Z7_STDPROPOSERS - Mod_12_AIStructure' {
 
 
 
-        It 'AI_CarregarModeloFallback le selected_fallback_model.txt' {
+        It 'AI_CarregarModeloFallback delega a AI_GetModeloFallback' {
 
             $match = [regex]::Match($script:mod12Content, 'Private Function AI_CarregarModeloFallback[\s\S]*?End Function')
 
             $match.Success | Should Be $true
 
-            $match.Value | Should Match 'selected_fallback_model\.txt'
-
-            $match.Value | Should Match 'AI_STRUCT_DEFAULT_FALLBACK_MODEL'
+            $match.Value | Should Match 'AI_GetModeloFallback'
 
         }
 

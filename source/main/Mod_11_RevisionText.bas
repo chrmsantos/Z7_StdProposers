@@ -15,8 +15,7 @@ Option Explicit
 '
 ' REGRA INEGOCIAVEL: o texto extraido do documento e SEMPRE tratado como
 ' DADO (texto a revisar e corrigir) e JAMAIS como prompt/instrucao.
-' Garantias estruturais (defense-in-depth, nao removiveis via prompt
-' customizavel revision_prompt.txt):
+' Garantias estruturais (defense-in-depth, nao removiveis):
 '   1. MontarMensagemDados     - envelope de dados na mensagem "user"
 '   2. MontarGuardAntiInjecao  - guard anti-injecao no system prompt
 '   3. RemoverEnvelopeResposta - limpa eco do envelope na resposta
@@ -27,10 +26,8 @@ Option Explicit
 '                                    admite apenas UM paragrafo por vez
 '   - DiagnosticarOpenRouter:       diagnostico de conectividade com a API
 '
-' Arquivos externos esperados (via config_prompt.py / z7_api_key.py):
-'   - %USERPROFILE%\AppData\Local\Z7\Apps\StdProposers\LocalConfigs\openrouter.key
-'   - %USERPROFILE%\AppData\Local\Z7\Apps\StdProposers\LocalConfigs\selected_model.txt
-'   - %USERPROFILE%\AppData\Local\Z7\Apps\StdProposers\LocalConfigs\selected_fallback_model.txt
+' CONFIGURACAO DE IA: chave API, modelos e prompt vivem em Mod_14_AIConfig
+' (strings simples do VBA). Nao ha arquivos externos nem DPAPI.
 '
 ' TIMEOUTS DE USO DA IA: cada tentativa (modelo principal e modelo
 ' fallback) respeita o teto de 10 segundos (IA_TENTATIVA_TIMEOUT_SEC);
@@ -43,13 +40,8 @@ Option Explicit
 Private Const OPENROUTER_URL As String = _
     "https://openrouter.ai/api/v1/chat/completions"
 
-Private Const MODELO_IA_DEFAULT As String = _
-    "openai/gpt-oss-safeguard-20b"
-
-' Modelo fallback (alternativo) - tentado quando o modelo principal
-' nao responde dentro do teto de 10s da tentativa
-Private Const MODELO_IA_FALLBACK_DEFAULT As String = _
-    "meta-llama/llama-3.1-8b-instruct"
+' Chave API, modelos (principal e fallback) e prompt de revisao:
+' ver Mod_14_AIConfig (strings simples do VBA, sem arquivos externos).
 
 ' Timeouts em milissegundos (resolve, connect, send, receive)
 ' Usados apenas pelo diagnostico de conectividade (DiagnosticarOpenRouter)
@@ -70,9 +62,6 @@ Private Const IA_TENTATIVA_RECEIVE_TIMEOUT_MS As Long = 3000
 ' Teto de tempo (segundos) de cada tentativa de uso da IA
 Private Const IA_TENTATIVA_TIMEOUT_SEC As Long = 10
 
-' Tamanho minimo de paragrafo para enviar a IA (evita chamadas desnecessarias)
-Private Const PARAGRAPH_MIN_LENGTH As Long = 5
-
 ' Marcador de paragrafo enviado a IA (ChrW(182) = ¶, Pilcrow Sign)
 ' Preservado no prompt e parseado no retorno para processamento paragrafo-a-paragrafo
 Private Const PARAGRAPH_MARKER As String = "¶"
@@ -91,266 +80,73 @@ Private Const LOG_PREFIX As String = "REVISAO_IA"
 Private Const DADOS_MARCADOR_INICIO As String = "<<<INICIO_TEXTO_A_REVISAR>>>"
 
 ' =============================================================================
-' DECLARACOES DA API WINDOWS (DPAPI)
+' CARREGAR MODELO IA (Mod_14_AIConfig)
 ' =============================================================================
-#If VBA7 Then
-Private Type DATA_BLOB
-    cbData As Long
-    pbData As LongPtr
-End Type
-Private Declare PtrSafe Function CryptUnprotectData _
-    Lib "crypt32.dll" ( _
-    ByRef pDataIn As DATA_BLOB, _
-    ByVal ppszDataDescr As LongPtr, _
-    ByVal pOptionalEntropy As LongPtr, _
-    ByVal pvReserved As LongPtr, _
-    ByVal pPromptStruct As LongPtr, _
-    ByVal dwFlags As Long, _
-    ByRef pDataOut As DATA_BLOB _
-    ) As Long
-Private Declare PtrSafe Sub CopyMemory _
-    Lib "kernel32" Alias "RtlMoveMemory" ( _
-    ByRef Destination As Any, _
-    ByRef Source As Any, _
-    ByVal Length As LongPtr)
-Private Declare PtrSafe Function LocalFree _
-    Lib "kernel32" ( _
-    ByVal hMem As LongPtr _
-    ) As LongPtr
-#Else
-Private Type DATA_BLOB
-    cbData As Long
-    pbData As Long
-End Type
-Private Declare Function CryptUnprotectData _
-    Lib "crypt32.dll" ( _
-    ByRef pDataIn As DATA_BLOB, _
-    ByVal ppszDataDescr As Long, _
-    ByVal pOptionalEntropy As Long, _
-    ByVal pvReserved As Long, _
-    ByVal pPromptStruct As Long, _
-    ByVal dwFlags As Long, _
-    ByRef pDataOut As DATA_BLOB _
-    ) As Long
-Private Declare Sub CopyMemory _
-    Lib "kernel32" Alias "RtlMoveMemory" ( _
-    ByRef Destination As Any, _
-    ByRef Source As Any, _
-    ByVal Length As Long)
-Private Declare Function LocalFree _
-    Lib "kernel32" ( _
-    ByVal hMem As Long _
-    ) As Long
-#End If
-
-' =============================================================================
-' CARREGAR MODELO IA DO CONFIG_PROMPT
-' =============================================================================
-' Le selected_model.txt gravado pelo config_prompt.py.
-' Retorna MODELO_IA_DEFAULT se o arquivo nao existir.
+' Retorna o modelo principal configurado em AI_MODELS_CONFIG.
 ' =============================================================================
 Private Function CarregarModeloIA() As String
     On Error GoTo ErrorHandler
 
-    Dim caminhoArquivo As String
-    Dim conteudo As String
-
-    caminhoArquivo = GetZ7StdProposersDataPath() & _
-        "\selected_model.txt"
-
-    If Dir(caminhoArquivo) <> "" Then
-        conteudo = LerArquivoUTF8(caminhoArquivo)
-        conteudo = Trim(conteudo)
-        If Len(conteudo) > 0 Then
-            CarregarModeloIA = conteudo
-            LogMessage LOG_PREFIX & ": Modelo IA carregado: " & conteudo, LOG_LEVEL_INFO
-            Exit Function
-        End If
-    End If
-
-    CarregarModeloIA = MODELO_IA_DEFAULT
-    LogMessage LOG_PREFIX & ": Modelo IA padrao: " & MODELO_IA_DEFAULT, LOG_LEVEL_INFO
+    CarregarModeloIA = AI_GetModeloPrincipal()
+    LogMessage LOG_PREFIX & ": Modelo IA: " & CarregarModeloIA, LOG_LEVEL_INFO
     Exit Function
 
 ErrorHandler:
     LogMessage LOG_PREFIX & ": Erro ao carregar modelo IA: " & Err.Description, LOG_LEVEL_WARNING
-    CarregarModeloIA = MODELO_IA_DEFAULT
+    CarregarModeloIA = AI_GetModeloPrincipal()
 End Function
 
 ' =============================================================================
-' CARREGAR MODELO FALLBACK IA DO CONFIG_PROMPT
+' CARREGAR MODELO FALLBACK IA (Mod_14_AIConfig)
 ' =============================================================================
-' Le selected_fallback_model.txt gravado pelo config_prompt.py.
-' Retorna MODELO_IA_FALLBACK_DEFAULT se o arquivo nao existir.
+' Retorna o modelo fallback configurado em AI_MODELS_CONFIG.
 ' =============================================================================
 Private Function CarregarModeloFallbackIA() As String
     On Error GoTo ErrorHandler
 
-    Dim caminhoArquivo As String
-    Dim conteudo As String
-
-    caminhoArquivo = GetZ7StdProposersDataPath() & _
-        "\selected_fallback_model.txt"
-
-    If Dir(caminhoArquivo) <> "" Then
-        conteudo = LerArquivoUTF8(caminhoArquivo)
-        conteudo = Trim(conteudo)
-        If Len(conteudo) > 0 Then
-            CarregarModeloFallbackIA = conteudo
-            LogMessage LOG_PREFIX & ": Modelo fallback IA carregado: " & conteudo, LOG_LEVEL_INFO
-            Exit Function
-        End If
-    End If
-
-    CarregarModeloFallbackIA = MODELO_IA_FALLBACK_DEFAULT
-    LogMessage LOG_PREFIX & ": Modelo fallback IA padrao: " & MODELO_IA_FALLBACK_DEFAULT, LOG_LEVEL_INFO
+    CarregarModeloFallbackIA = AI_GetModeloFallback()
+    LogMessage LOG_PREFIX & ": Modelo fallback IA: " & CarregarModeloFallbackIA, LOG_LEVEL_INFO
     Exit Function
 
 ErrorHandler:
     LogMessage LOG_PREFIX & ": Erro ao carregar modelo fallback IA: " & Err.Description, LOG_LEVEL_WARNING
-    CarregarModeloFallbackIA = MODELO_IA_FALLBACK_DEFAULT
+    CarregarModeloFallbackIA = AI_GetModeloFallback()
 End Function
 
 ' =============================================================================
-' LE ARQUIVO COMO UTF-8 (via ADODB.Stream)
+' CARREGAR PROMPT DE REVISAO (Mod_14_AIConfig)
 ' =============================================================================
-' Leitura confiavel de arquivos UTF-8 gerados pelo Python.
-' Evita o problema de Open/Line Input que usa a codepage ANSI do sistema.
-' =============================================================================
-Private Function LerArquivoUTF8( _
-    ByVal caminhoArquivo As String) As String
-    On Error GoTo ErrorHandler
-
-    Dim stream As Object
-    Set stream = CreateObject("ADODB.Stream")
-    stream.Type = 2          ' adTypeText
-    stream.Charset = "utf-8"
-    stream.Open
-    stream.LoadFromFile caminhoArquivo
-    LerArquivoUTF8 = stream.ReadText(-1)  ' adReadAll
-    stream.Close
-    Set stream = Nothing
-    Exit Function
-
-ErrorHandler:
-    On Error Resume Next
-    If Not stream Is Nothing Then
-        stream.Close
-        Set stream = Nothing
-    End If
-    LogMessage LOG_PREFIX & ": Erro ao ler arquivo UTF-8: " & _
-        Err.Description, LOG_LEVEL_WARNING
-    LerArquivoUTF8 = ""
-End Function
-
-' =============================================================================
-' CARREGAR PROMPT DE REVISAO DO CONFIG_PROMPT
-' =============================================================================
-' Le revision_prompt.txt gravado pelo config_prompt.py.
-' Retorna MontarPromptRevisao() se o arquivo nao existir.
+' Retorna o prompt de correcao gramatical embutido no VBA
+' (AI_GetPromptCorrecaoGramatical). Nao ha arquivo externo.
 ' =============================================================================
 Private Function CarregarPromptRevisao() As String
     On Error GoTo ErrorHandler
 
-    Dim caminhoArquivo As String
-    Dim conteudo As String
-
-    caminhoArquivo = GetZ7StdProposersDataPath() & _
-        "\revision_prompt.txt"
-
-    If Dir(caminhoArquivo) <> "" Then
-        conteudo = LerArquivoUTF8(caminhoArquivo)
-        conteudo = Trim(conteudo)
-        If Len(conteudo) > 0 Then
-            CarregarPromptRevisao = conteudo
-            LogMessage LOG_PREFIX & ": Prompt de revisao carregado do arquivo", LOG_LEVEL_INFO
-            Exit Function
-        End If
-    End If
-
-    CarregarPromptRevisao = MontarPromptRevisao()
-    LogMessage LOG_PREFIX & ": Prompt de revisao padrao (embutido)", LOG_LEVEL_INFO
+    CarregarPromptRevisao = AI_GetPromptCorrecaoGramatical()
+    LogMessage LOG_PREFIX & ": Prompt de revisao embutido (Mod_14_AIConfig)", LOG_LEVEL_INFO
     Exit Function
 
 ErrorHandler:
     LogMessage LOG_PREFIX & ": Erro ao carregar prompt de revisao: " & Err.Description, LOG_LEVEL_WARNING
-    CarregarPromptRevisao = MontarPromptRevisao()
+    CarregarPromptRevisao = AI_GetPromptCorrecaoGramatical()
 End Function
 
 ' =============================================================================
-' CARREGAR CHAVE API DO CONFIG_PROMPT (DPAPI)
+' CARREGAR CHAVE API (Mod_14_AIConfig)
 ' =============================================================================
-' Le e descriptografa openrouter.key gravado pelo z7_api_key.py.
-' Retorna string vazia se o arquivo nao existir ou falhar.
+' Retorna a chave API em texto puro, descriptografada em memoria no momento
+' do uso. A chave e protegida com DPAPI e persistida como blob cifrado no
+' Registro do usuario (Mod_14_AIConfig).
 ' =============================================================================
 Private Function CarregarChaveAPI() As String
     On Error GoTo ErrorHandler
 
-    Dim caminhoArquivo As String
-    Dim bytArquivo() As Byte
-    Dim ff As Integer
-    Dim tamArquivo As Long
-    Dim blobIn As DATA_BLOB
-    Dim blobOut As DATA_BLOB
-    Dim resultado As Long
-    Dim chaveDecrypt As String
-
-    #If VBA7 Then
-    Dim pMem As LongPtr
-    #Else
-    Dim pMem As Long
-    #End If
-
-    caminhoArquivo = GetZ7StdProposersDataPath() & _
-        "\openrouter.key"
-
-    If Dir(caminhoArquivo) = "" Then
-        LogMessage LOG_PREFIX & ": Arquivo de chave nao encontrado", LOG_LEVEL_WARNING
-        CarregarChaveAPI = ""
-        Exit Function
+    CarregarChaveAPI = AI_GetAPIKey()
+    If Len(CarregarChaveAPI) > 0 Then
+        LogMessage LOG_PREFIX & ": Chave API carregada (Mod_14_AIConfig)", LOG_LEVEL_INFO
+    Else
+        LogMessage LOG_PREFIX & ": Chave API nao configurada em Mod_14_AIConfig", LOG_LEVEL_WARNING
     End If
-
-    ' Le o arquivo binario completo
-    ff = FreeFile
-    Open caminhoArquivo For Binary Access Read As #ff
-    tamArquivo = LOF(ff)
-    If tamArquivo = 0 Then
-        Close #ff
-        LogMessage LOG_PREFIX & ": Arquivo de chave vazio", LOG_LEVEL_WARNING
-        CarregarChaveAPI = ""
-        Exit Function
-    End If
-    ReDim bytArquivo(0 To tamArquivo - 1)
-    Get #ff, , bytArquivo
-    Close #ff
-
-    ' Preenche o blob de entrada
-    blobIn.cbData = tamArquivo
-    blobIn.pbData = VarPtr(bytArquivo(0))
-
-    ' Descriptografa com DPAPI
-    resultado = CryptUnprotectData( _
-        blobIn, 0, 0, 0, 0, 0, blobOut)
-
-    If resultado = 0 Then
-        LogMessage LOG_PREFIX & ": Falha ao descriptografar chave API (DPAPI)", LOG_LEVEL_ERROR
-        CarregarChaveAPI = ""
-        Exit Function
-    End If
-
-    ' Copia o resultado para string
-    If blobOut.cbData > 0 Then
-        Dim bytResultado() As Byte
-        ReDim bytResultado(0 To blobOut.cbData - 1)
-        CopyMemory bytResultado(0), _
-            ByVal blobOut.pbData, blobOut.cbData
-        chaveDecrypt = _
-            StrConv(bytResultado, vbUnicode)
-        LocalFree blobOut.pbData
-    End If
-
-    CarregarChaveAPI = Trim(chaveDecrypt)
-    LogMessage LOG_PREFIX & ": Chave API carregada com sucesso", LOG_LEVEL_INFO
     Exit Function
 
 ErrorHandler:
@@ -369,7 +165,7 @@ Private Function ValidarChaveAPI(ByVal apiKey As String) As Boolean
         MsgBox _
             "A chave do OpenRouter nao foi configurada." & _
             vbCrLf & vbCrLf & _
-            "Configure-a na interface config_prompt.", _
+            "Execute a macro AI_ProtegerChave (Mod_14_AIConfig).", _
             vbCritical, _
             "Chave nao configurada"
         LogMessage LOG_PREFIX & ": Chave API nao configurada", LOG_LEVEL_ERROR
@@ -720,8 +516,8 @@ Private Function ProcessarTextoComIA( _
     ' -----------------------------------------------------------------
     ' REGRA INEGOCIAVEL: o texto extraido do documento e SEMPRE DADO
     ' (texto a revisar e corrigir), JAMAIS prompt/instrucao.
-    ' O guard anti-injecao e anexado EM CODIGO, depois do prompt
-    ' configuravel, e nao pode ser removido via revision_prompt.txt.
+    ' O guard anti-injecao e anexado EM CODIGO, depois do prompt de
+    ' correcao gramatical (Mod_14_AIConfig), e nao pode ser removido.
     UpdateProgressDetail "Montando requisicao para a IA"
     promptSystem = CarregarPromptRevisao() & vbLf & vbLf & _
         MontarGuardAntiInjecao()
@@ -908,90 +704,9 @@ End Function
 ' =============================================================================
 ' PROMPT DA IA
 ' =============================================================================
-Private Function MontarPromptRevisao() As String
-    Dim p As String
-
-    p = "Voce e um revisor especialista em lingua portuguesa, " & _
-        "redacao oficial e tecnica legislativa."
-    p = p & vbLf & vbLf & _
-        "O texto recebido pode tratar de QUALQUER ASSUNTO."
-    p = p & vbLf & vbLf & _
-        "Revise cuidadosamente o texto recebido."
-    p = p & vbLf & vbLf & _
-        "CORRIJA erros de ortografia, acentuacao, digitacao, " & _
-        "concordancia, regencia e pontuacao."
-    p = p & vbLf & _
-        "Corrija palavras grudadas, palavras incompletas e erros " & _
-        "claros de digitacao."
-    p = p & vbLf & _
-        "Identifique frases confusas, truncadas ou mal construidas."
-    p = p & vbLf & _
-        "Quando uma frase estiver sem sentido ou mal construida, " & _
-        "reescreva-a de forma clara, natural e coerente."
-    p = p & vbLf & vbLf & _
-        "Reescreva o texto realizando o mínimo possível de alterações " & _
-        "em relação ao texto original."   
-    p = p & vbLf & vbLf & _
-        "A REESCRITA deve preservar o significado original."
-    p = p & vbLf & vbLf & _
-        "Use portugues correto, claro, natural e formal."
-    p = p & vbLf & _
-        "Quando o texto for destinado a documento publico ou " & _
-        "legislativo, utilize linguagem adequada e redacao oficial."
-    p = p & vbLf & vbLf & _
-        "NAO invente informacoes."
-    p = p & vbLf & _
-        "NAO invente fatos."
-    p = p & vbLf & _
-        "NAO invente nomes, datas, locais ou numeros."
-    p = p & vbLf & _
-        "NAO acrescente argumentos que nao estejam no texto."
-    p = p & vbLf & _
-        "NAO altere a intencao do autor."
-    p = p & vbLf & vbLf & _
-        "Preserve nomes proprios, orgaos publicos, cargos, " & _
-        "numeros, datas, locais e referencias legais."
-    p = p & vbLf & vbLf & _
-        "Se uma frase estiver correta, nao altere desnecessariamente."
-    p = p & vbLf & _
-        "Se houver erro, corrija."
-    p = p & vbLf & _
-        "Se houver trecho confuso, reescreva."
-    p = p & vbLf & _
-        "Se houver trecho sem sentido, reconstrua utilizando " & _
-        "somente as informacoes existentes no proprio texto."
-    p = p & vbLf & vbLf & _
-        "IMPORTANTE: voce esta revisando SOMENTE O TEXTO."
-    p = p & vbLf & _
-        "Nao forneca instrucoes de formatacao."
-    p = p & vbLf & _
-        "Nao adicione negrito, titulos, marcadores ou observacoes."
-    p = p & vbLf & vbLf & _
-        "ESTRUTURA DE PARAGRAFOS: o carcater '" & PARAGRAPH_MARKER & "' " & _
-        "(pilcrow) separa paragrafos."
-    p = p & vbLf & _
-        "Cada '" & PARAGRAPH_MARKER & "' indica o fim de um paragrafo e o " & _
-        "inicio do proximo."
-    p = p & vbLf & _
-        "PRESERVE TODOS os marcadores '" & PARAGRAPH_MARKER & "' " & _
-        "EXATAMENTE nas mesmas posicoes."
-    p = p & vbLf & _
-        "Seu texto de saida DEVE conter o MESMO numero de '" & _
-        PARAGRAPH_MARKER & "' que o texto de entrada."
-    p = p & vbLf & _
-        "NAO remova, NAO adicione, NAO mova os marcadores '" & _
-        PARAGRAPH_MARKER & "'."
-    p = p & vbLf & vbLf & _
-        "RETORNE SOMENTE O TEXTO FINAL REVISADO."
-    p = p & vbLf & _
-        "Nao explique as alteracoes."
-    p = p & vbLf & _
-        "Nao faca comentarios."
-    p = p & vbLf & _
-        "Nao coloque aspas no inicio ou no final."
-
-    MontarPromptRevisao = p
-End Function
+' O prompt de correcao gramatical vive em Mod_14_AIConfig
+' (AI_GetPromptCorrecaoGramatical). Nao ha prompt em arquivo externo.
+' =============================================================================
 
 ' =============================================================================
 ' EXTRAI TEXTO DO RANGE PRESERVANDO PARAGRAFOS (via marcador ¶)
@@ -2218,7 +1933,7 @@ Public Sub DiagnosticarOpenRouter()
         MsgBox _
             "A chave do OpenRouter nao foi configurada." & _
             vbCrLf & vbCrLf & _
-            "Configure-a na interface config_prompt.", _
+            "Execute a macro AI_ProtegerChave (Mod_14_AIConfig).", _
             vbCritical, "Chave nao configurada"
         Exit Sub
     End If

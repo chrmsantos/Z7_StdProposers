@@ -1,25 +1,13 @@
-# PyInstaller artifacts
-build/
-*.spec
-ai/build/
+# Executaveis compilados legados (se recriados por engano)
+ai/
 
-# Executaveis compilados (gerados por build_exe.ps1)
-ai/correct_grammar/
-ai/config_prompt/
-ai/chat_ia/
-ai/check_consistency/
-
-# Python cache
-__pycache__/
-*.py[cod]
-*.pyo
-*.pyd
+# Artefatos do complemento Word (gerados pelo instalador)
+dist/*.dotm
+*.backup_*
 
 # Logs de execucao
 source/logs/
 *.log
-ai/build_log.txt
-ai/test_results.txt
 
 # Backups e arquivos temporarios de recuperacao
 props/backups/
@@ -28,15 +16,11 @@ props/recovery_tmp/
 # Chave API e dados sensiveis
 *.key
 
-# Python virtual environment
-.venv/
-venv/
-
 # Temporarios do Windows
 Thumbs.db
 desktop.ini
 
 # VS Code
 .vscode/
-`n# Cache de testes e linting`n.pytest_cache/`nruff_errors.txt
+
 .cline/

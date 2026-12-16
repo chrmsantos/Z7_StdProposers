@@ -820,101 +820,6 @@ ErrorHandler:
 End Function
 
 '================================================================================
-' FORMATACAO DO PRIMEIRO PARAGRAFO
-'================================================================================
-
-Public Function FormatFirstParagraph(doc As Document) As Boolean
-    On Error GoTo ErrorHandler
-
-    Dim para As Paragraph
-    Dim paraText As String
-    Dim i As Long
-    Dim actualParaIndex As Long
-    Dim firstParaIndex As Long
-
-    ' Identifica o 1 paragrafo (considerando apenas paragrafos com texto)
-    actualParaIndex = 0
-    firstParaIndex = 0
-
-    ' Encontra o 1 paragrafo com conteudo (pula vazios)
-    For i = 1 To doc.Paragraphs.count
-        Set para = doc.Paragraphs(i)
-        paraText = Trim(Replace(Replace(para.Range.text, vbCr, ""), vbLf, ""))
-
-        ' Se o paragrafo tem texto ou conteudo visual, conta como paragrafo valido
-        If paraText <> "" Or HasVisualContent(para) Then
-            actualParaIndex = actualParaIndex + 1
-
-            ' Registra o indice do 1 paragrafo
-            If actualParaIndex = 1 Then
-                firstParaIndex = i
-                Exit For ' Ja encontramos o 1 paragrafo
-            End If
-        End If
-
-        ' Protecao expandida: processa ate 20 paragrafos para encontrar o 1
-        If i > 20 Then Exit For
-    Next i
-
-    ' Aplica formatacao especifica apenas ao 1 paragrafo
-    If firstParaIndex > 0 And firstParaIndex <= doc.Paragraphs.count Then
-        Set para = doc.Paragraphs(firstParaIndex)
-
-        ' NOVO: Aplica formatacao SEMPRE, protegendo apenas as imagens
-        ' Formatacao do 1 paragrafo: caixa alta, negrito e sublinhado
-        If HasVisualContent(para) Then
-            ' Para paragrafos com imagens, aplica formatacao caractere por caractere
-            Dim n As Long
-            Dim charCount4 As Long
-            charCount4 = SafeGetCharacterCount(para.Range) ' Cache da contagem segura
-
-            If charCount4 > 0 Then ' Verificacao de seguranca
-                For n = 1 To charCount4
-                    Dim charRange3 As Range
-                    Set charRange3 = para.Range.Characters(n)
-                    If charRange3.InlineShapes.count = 0 Then
-                        With charRange3.Font
-                            .AllCaps = True           ' Caixa alta (maiusculas)
-                            .Bold = True              ' Negrito
-                            .Underline = wdUnderlineSingle ' Sublinhado
-                        End With
-                    End If
-                Next n
-            End If
-            LogMessage "1 paragrafo formatado com protecao de imagem (posicao: " & firstParaIndex & ")"
-        Else
-            ' Formatacao normal para paragrafos sem imagens
-            With para.Range.Font
-                .AllCaps = True           ' Caixa alta (maiusculas)
-                .Bold = True              ' Negrito
-                .Underline = wdUnderlineSingle ' Sublinhado
-            End With
-        End If
-
-        ' Aplicar tambem formatacao de paragrafo - SEMPRE
-        ' REGRA MULTI-LINHA: nao centraliza nem zera recuo esquerdo/1a linha
-        ' em paragrafo com mais de 1 linha
-        With para.Format
-            If Not ParagraphHasMultipleLines(para) Then
-                .alignment = wdAlignParagraphCenter       ' Centralizado
-                .leftIndent = 0                           ' Sem recuo a esquerda
-                .firstLineIndent = 0                      ' Sem recuo da primeira linha
-            End If
-            .RightIndent = 0                          ' Sem recuo a direita
-        End With
-    Else
-        LogMessage "1 paragrafo nao encontrado para formatacao", LOG_LEVEL_WARNING
-    End If
-
-    FormatFirstParagraph = True
-    Exit Function
-
-ErrorHandler:
-    LogMessage "Erro na formatacao do 1 paragrafo: " & Err.Description, LOG_LEVEL_ERROR
-    FormatFirstParagraph = False
-End Function
-
-'================================================================================
 ' REMOCAO DE MARCA D'AGUA
 '================================================================================
 
@@ -1115,48 +1020,6 @@ Public Function CentimetersToPoints(ByVal cm As Double) As Single
     If Err.Number <> 0 Then
         CentimetersToPoints = cm * 28.35
     End If
-End Function
-
-'================================================================================
-' UTILITY: SAFE USERNAME
-'================================================================================
-
-Public Function GetSafeUserName() As String
-    On Error GoTo ErrorHandler
-
-    Dim rawName As String
-    Dim safeName As String
-    Dim i As Integer
-    Dim c As String
-
-    rawName = Environ("USERNAME")
-    If rawName = "" Then rawName = Environ("USER")
-    If rawName = "" Then
-        On Error Resume Next
-        rawName = CreateObject("WScript.Network").username
-        On Error GoTo 0
-    End If
-
-    If rawName = "" Then
-        rawName = "UsuarioDesconhecido"
-    End If
-
-    For i = 1 To Len(rawName)
-        c = Mid(rawName, i, 1)
-        If c Like "[A-Za-z0-9_\-]" Then
-            safeName = safeName & c
-        ElseIf c = " " Then
-            safeName = safeName & "_"
-        End If
-    Next i
-
-    If safeName = "" Then safeName = "Usuario"
-
-    GetSafeUserName = safeName
-    Exit Function
-
-ErrorHandler:
-    GetSafeUserName = "Usuario"
 End Function
 
 '================================================================================
@@ -1736,56 +1599,6 @@ ErrorHandler:
 End Function
 
 '================================================================================
-' REMOVE PAGE BREAKS - Remove todas as quebras de pagina do documento
-'================================================================================
-
-Public Function RemovePageBreaks(doc As Document) As Boolean
-    On Error GoTo ErrorHandler
-
-    Dim rng As Range
-    Dim breaksRemoved As Long
-    breaksRemoved = 0
-
-    Set rng = doc.Range
-
-    ' Remove quebras de pagina manuais (^m)
-    With rng.Find
-        .ClearFormatting
-        .Replacement.ClearFormatting
-        .text = "^m"  ' ^m representa quebra de pagina manual
-        .Replacement.text = ""  ' Substitui por nada (remove)
-        .Forward = True
-        .Wrap = wdFindContinue
-        .Format = False
-        .MatchCase = False
-        .MatchWholeWord = False
-        .MatchWildcards = False
-        .MatchSoundsLike = False
-        .MatchAllWordForms = False
-
-        Do While .Execute(Replace:=True)
-            breaksRemoved = breaksRemoved + 1
-            ' Protecao contra loop infinito
-            If breaksRemoved > 1000 Then
-                LogMessage "Limite de remocao de quebras de pagina atingido", LOG_LEVEL_WARNING
-                Exit Do
-            End If
-        Loop
-    End With
-
-    If breaksRemoved > 0 Then
-        LogMessage "Quebras de pagina removidas: " & breaksRemoved & " ocorrencias", LOG_LEVEL_INFO
-    End If
-
-    RemovePageBreaks = True
-    Exit Function
-
-ErrorHandler:
-    LogMessage "Erro ao remover quebras de pagina: " & Err.Description, LOG_LEVEL_ERROR
-    RemovePageBreaks = False
-End Function
-
-'================================================================================
 ' SAFE CHECK FOR VISUAL CONTENT - VERIFICACAO SEGURA DE CONTEUDO VISUAL
 '================================================================================
 
@@ -2339,89 +2152,7 @@ ErrorHandler:
 End Function
 
 '================================================================================
-' FORMAT NUMBERED PARAGRAPHS INDENT - Aplica recuo em paragrafos iniciados com numero
-'================================================================================
-
-Public Function FormatNumberedParagraphsIndent(doc As Document) As Boolean
-    ' Rotina desabilitada: remocao de todas as formatacoes especificamente definidas para listas numeradas
-    FormatNumberedParagraphsIndent = True
-End Function
-
-'================================================================================
-' FORMAT BULLETED PARAGRAPHS INDENT - Aplica recuo em paragrafos com marcadores
-'================================================================================
-
-Public Function FormatBulletedParagraphsIndent(doc As Document) As Boolean
-    On Error GoTo ErrorHandler
-
-    Dim para As Paragraph
-    Dim paraText As String
-    Dim firstChar As String
-    Dim formattedCount As Long
-    Dim defaultIndent As Single
-    Dim i As Long
-
-    formattedCount = 0
-
-    ' Recuo padrao de lista com marcadores (36 pontos = 1.27 cm)
-    defaultIndent = 36
-
-    ' Array com os marcadores mais comuns
-    Dim bulletMarkers() As String
-    bulletMarkers = Split("*,-,>,+,~", ",")
-
-    ' Percorre todos os paragrafos
-    Dim bulletCounter As Long
-    bulletCounter = 0
-    For Each para In doc.Paragraphs
-        bulletCounter = bulletCounter + 1
-        If Not undoRecordActive Then
-            If bulletCounter Mod 30 = 0 Then DoEvents ' Responsividade
-        End If
-
-        paraText = Trim(para.Range.text)
-
-        ' Verifica se o paragrafo nao esta vazio
-        If Len(paraText) > 0 Then
-            ' Pega o primeiro caractere
-            firstChar = Left(paraText, 1)
-
-            ' Verifica se o primeiro caractere e um marcador comum
-            Dim isBullet As Boolean
-            isBullet = False
-
-            For i = LBound(bulletMarkers) To UBound(bulletMarkers)
-                If firstChar = bulletMarkers(i) Then
-                    isBullet = True
-                    Exit For
-                End If
-            Next i
-
-            If isBullet Then
-                ' Verifica se o paragrafo nao tem formatacao de lista ja aplicada
-                If para.Range.ListFormat.ListType = 0 Then
-                    ' Aplica o recuo a esquerda igual ao de uma lista com marcadores
-                    With para.Format
-                        .leftIndent = defaultIndent
-                        .firstLineIndent = 0
-                    End With
-                    formattedCount = formattedCount + 1
-                End If
-            End If
-        End If
-    Next para
-
-    If formattedCount > 0 Then
-        LogMessage "Paragrafos iniciados com marcador formatados com recuo de lista: " & formattedCount, LOG_LEVEL_INFO
-    End If
-
-    FormatBulletedParagraphsIndent = True
-    Exit Function
-
-ErrorHandler:
-    LogMessage "Erro ao formatar recuos de paragrafos com marcadores: " & Err.Description, LOG_LEVEL_WARNING
-    FormatBulletedParagraphsIndent = False
-End Function
+' REMOVER LINHAS EM BRANCO EXTRAS - Remove linhas duplicadas e aplica ajustes
 
 '================================================================================
 ' REMOVER LINHAS EM BRANCO EXTRAS - Remove linhas duplicadas e aplica ajustes
@@ -2989,28 +2720,26 @@ End Sub
 
 '================================================================================
 ' Sub: ExecutarInstalador
-' Descricao: Executa o z7_stdproposers_installer.cmd a partir da interface do Word
+' Descricao: Executa o instalador nativo de modulos VBA (Mod_15_Installer)
 ' Uso: Pode ser chamado de um botao na ribbon ou atalho de teclado
 '================================================================================
 
 Public Sub ExecutarInstalador()
     On Error GoTo ErrorHandler
 
-    Dim installerPath As String
-    Dim shellCmd As String
-    Dim fso As Object
     Dim response As VbMsgBoxResult
 
     LogMessage "ExecutarInstalador acionado manualmente pelo usuario", LOG_LEVEL_INFO
 
     ' Pergunta confirmacao ao usuario
     Dim msgInstaller As String
-    msgInstaller = "Deseja executar o instalador do Z7_STDPROPOSERS�" & vbCrLf & vbCrLf & _
+    msgInstaller = "Deseja instalar/atualizar os modulos Z7_STDPROPOSERS?" & vbCrLf & vbCrLf & _
                    "Isso ira:" & vbCrLf & _
-                   " Baixar a versao mais recente do GitHub" & vbCrLf & _
-                   " Instalar/atualizar o sistema" & vbCrLf & _
-                   " Fechar o Word ao final da instalacao" & vbCrLf & vbCrLf & _
-                   "Continuar�"
+                   " Salvar os documentos abertos" & vbCrLf & _
+                   " Abrir o instalador nativo (Mod_15_Installer)" & vbCrLf & _
+                   " Voce escolhe a pasta com os novos arquivos Mod_*.bas" & vbCrLf & _
+                   " Um backup do Normal.dotm e criado antes da importacao" & vbCrLf & vbCrLf & _
+                   "Continuar?"
     response = MsgBox(msgInstaller, vbYesNo + vbQuestion, "Z7_STDPROPOSERS - Executar Instalador")
 
     If response <> vbYes Then
@@ -3020,23 +2749,7 @@ Public Sub ExecutarInstalador()
 
     LogMessage "ExecutarInstalador: usuario confirmou execucao do instalador", LOG_LEVEL_INFO
 
-    ' Caminho do instalador
-    installerPath = Environ("USERPROFILE") & "\AppData\Local\Z7\Apps\Z7_StdProposers\installer.cmd"
-
-    ' Verifica se o instalador existe
-    Set fso = CreateObject("Scripting.FileSystemObject")
-
-    If Not fso.FileExists(installerPath) Then
-        LogMessage "ERRO CRITICO: Instalador nao encontrado para execucao manual em: " & installerPath, LOG_LEVEL_ERROR
-        MsgBox "Instalador nao encontrado em:" & vbCrLf & installerPath & vbCrLf & vbCrLf & _
-               "Baixe manualmente de: https://github.com/chrmsantos/Z7_StdProposers/raw/main/z7_stdproposers_installer.cmd", _
-               vbExclamation, "Z7_STDPROPOSERS - Instalador Nao Encontrado"
-        Exit Sub
-    End If
-
-    LogMessage "ExecutarInstalador: instalador localizado em " & installerPath & ". Preparando salvamento de documentos...", LOG_LEVEL_INFO
-
-    ' Salva todos os documentos abertos antes de executar o instalador
+    ' Salva todos os documentos abertos antes de instalar
     Dim doc As Object
     For Each doc In Application.Documents
         If doc.Saved = False Then
@@ -3047,34 +2760,15 @@ Public Sub ExecutarInstalador()
         End If
     Next doc
 
-    ' Executa o instalador em uma nova janela de comando
-    shellCmd = "cmd.exe /c """ & installerPath & """"
-    LogMessage "Disparando shell cmd para iniciar atualizacao manual: " & shellCmd, LOG_LEVEL_INFO
-    CreateObject("WScript.Shell").Run shellCmd, 1, False
-
-    ' Mensagem informativa
-    MsgBox "O instalador foi iniciado em uma nova janela." & vbCrLf & vbCrLf & _
-           "O Word sera fechado ao final da instalacao.", _
-           vbInformation, "Z7_STDPROPOSERS - Instalador Iniciado"
-
-    ' Fecha o Word apos 2 segundos (tempo para o instalador iniciar)
-    Application.OnTime Now + TimeValue("00:00:02"), "FecharWord"
+    ' Instalador 100% VBA: sem scripts, sem executaveis externos.
+    LogMessage "Disparando instalador nativo InstalarModulosZ7", LOG_LEVEL_INFO
+    InstalarModulosZ7
 
     Exit Sub
 
 ErrorHandler:
     MsgBox "Erro ao executar instalador: " & Err.Description, vbCritical, "Z7_STDPROPOSERS - Erro"
     LogMessage "Erro ao executar instalador: " & Err.Description, LOG_LEVEL_ERROR
-End Sub
-
-'================================================================================
-' Sub: FecharWord
-' Descricao: Fecha o Word (usado apos executar o instalador)
-'================================================================================
-
-Public Sub FecharWord()
-    On Error Resume Next
-    Application.Quit SaveChanges:=wdSaveChanges
 End Sub
 
 '================================================================================

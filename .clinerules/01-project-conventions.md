@@ -8,23 +8,26 @@
 Este é um projeto de automação Microsoft Word para padronização de documentos legislativos brasileiros.
 
 Duas partes coordenadas:
-- **VBA** (`source/main/`): 13 módulos (`Mod_01` a `Mod_13`) — engine de formatação no Word.
-- **Python** (`ai/`): Integração Gemini/OpenRouter via `chat_ia.py`, `config_prompt.py`, `z7_logging.py`, `z7_api_key.py`, `z7_theme.py`.
+- **VBA** (`source/main/`): 15 módulos (`Mod_01` a `Mod_15`) — engine de formatação,
+  IA e instalação no Word. O projeto é 100% VBA: não há Python, executáveis
+  nem scripts externos.
+- **PowerShell** (`tests/`): testes automatizados (Pester) do código-fonte.
 
 ## 2. Encoding — REGRA CRÍTICA
 
 | Tipo de Arquivo | Encoding |
 |----------------|----------|
 | `.bas` (VBA) | **CP1252 (Latin1)** — NUNCA salvar como UTF-8 |
-| `.py` (Python) | **UTF-8**, LF |
 | `.ps1` (PowerShell) | **UTF-8**, CRLF |
 | `.md`, `.txt` | **UTF-8**, CRLF |
 
-**Após editar qualquer `.bas`, execute:** `python scripts/fix_bas_encoding.py`
+**Após editar qualquer `.bas`, mantenha-o em ASCII/CP1252.** A normalização
+está disponível como macro nativo: `NormalizarEncodingBas` (Mod_15_Installer).
+A validação é feita pela suite `Encoding.Tests.ps1`.
 
 ## 3. Limites de Módulo
 
-- NÃO crie novos módulos VBA. Os 13 existentes são o limite.
+- NÃO crie novos módulos VBA. Os 15 existentes são o limite.
 - NÃO reintroduza monólitos. Cada módulo tem responsabilidade clara.
 - Preserve `Option Explicit` em todo `.bas` (linha 2, após `Attribute VB_Name`).
 - Preserve `Attribute VB_Name = "..."` na linha 1 de todo `.bas`.
@@ -68,27 +71,26 @@ Evite `Range.Characters(n)` em loops quentes. Prefira operar no `Range` diretame
 
 ## 6. Logging
 
-- **VBA**: `Mod_03_Pipeline.bas` (`InitializeLogging`, `LogMessage`, `SafeFinalizeLogging`). Snapshots em INICIO, FIM, ERRO_CRITICO. Metadados de sessão/operação (`currentLogSessionId`, `currentOperationId`) com formato de elapsed-time estruturado e marcador `[op=...]`. Buffered flushing controlado por `LOG_BUFFER_FLUSH_SECONDS`.
-- **Python**: `z7_logging.py` com `RotatingFileHandler` (2MB / 3 backups). Logs em `%LOCALAPPDATA%\Z7\Apps\Z7_StdProposers\setup\logs`. Formato: `YYYY-MM-DD HH:MM:SS.mmm | LEVEL | z7.<component> | mensagem`.
+- **VBA**: `Mod_03_Pipeline.bas` (`InitializeLogging`, `LogMessage`, `SafeFinalizeLogging`). Snapshots em INICIO, FIM, ERRO_CRITICO. Metadados de sessão/operação (`currentLogSessionId`, `currentOperationId`) com formato de elapsed-time estruturado e marcador `[op=...]`. Buffered flushing controlado por `LOG_BUFFER_FLUSH_SECONDS`. Logs em `%LOCALAPPDATA%\Z7\Apps\Z7_StdProposers\setup\logs`. Formato: `YYYY-MM-DD HH:MM:SS.mmm | LEVEL | mensagem`.
 
 ## 7. Testes
 
 - Runner: `tests/Run-Tests.ps1 -TestSuite All -NoProgress`
-- Suites: `All`, `VBA`, `Encoding`, `Python`, `VBA-Logging`, `VBA-AIStructure`
-- Pester para testes PowerShell, pytest para Python.
+- Suites: `All`, `VBA`, `Encoding`, `VBA-Logging`, `VBA-AIStructure`
+- Pester para testes PowerShell.
 - **SEMPRE execute os testes após qualquer mudança** — não faça commit sem testes passando.
 
 ## 8. Versionamento
 
 - Versão no arquivo `VERSION` na raiz.
 - `Mod_01_Infrastructure.bas` contém `Z7_STDPROPOSERS_VERSION` que DEVE coincidir com `VERSION`.
-- Build artifacts em `dist/` seguem o padrão `<name>-v<VERSION>.zip`.
+- Artefatos de release são versionados via `RELEASE_NOTES.md` (o projeto não gera zips).
 
 ## 9. Regra de Ouro
 
 Ao editar qualquer código:
 1. **Leia** as regras em `.clinerules/` antes de começar.
-2. **Execute** `python scripts/fix_bas_encoding.py` após editar `.bas`.
+2. **Mantenha** todo `.bas` em ASCII/CP1252 (use a macro `NormalizarEncodingBas` de `Mod_15_Installer` se necessário).
 3. **Execute** `tests/Run-Tests.ps1 -TestSuite All -NoProgress` antes de finalizar.
 4. **NUNCA** enfraqueça um teste para fazê-lo passar — corrija o código.
 

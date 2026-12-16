@@ -1,3 +1,60 @@
+## v11.3.0 — Z7 StdProposers
+
+### Instalador online standalone
+
+- **Novo `scripts/Install-Z7StdProposers-Online.cmd`**: arquivo `.cmd` unico e auto-suficiente para instalar o complemento em qualquer maquina com Word, sem clonar/extrair o repositorio. O script baixa do GitHub os arquivos necessarios (`source/main/Mod_*.bas`, `dist/word_ui.exportedUI`, `dist/assets/stamp.png`), compila o `Z7_StdProposers.dotm` via automacao COM do Word e executa a instalacao completa no perfil do usuario: complemento na pasta STARTUP, barra de acesso rapido, imagem de cabecalho (`%LOCALAPPDATA%\Z7\Apps\Z7_StdProposers\assets\stamp.png`, exigida por `GetHeaderImagePath`) e limpeza dos modulos `Mod_*` legados do `Normal.dotm` (com backup previo).
+- **Mesmos modos do instalador local**: `-CheckOnly` (inclui verificacao de acesso ao GitHub), `-BuildOnly` (`-OutputPath`), `-Uninstall` (`-PurgeKey`, `-RestoreQat`), `-NoQat`, `-KeepNormalModules`; acrescidos `-Repo`/`-Branch` (forks e tags) e `-KeepDownload` (preserva os downloads em `%TEMP%` para diagnostico).
+- **Validacao do payload baixado**: cada `.bas` e conferido (`Attribute VB_Name`), a UI (contem `customUI`) e a imagem (assinatura PNG); download com repeticao, TLS 1.2 e proxy do sistema. Falha critica (modulos ausentes) aborta sem alterar a maquina.
+- **Fechamento do Word integrado (instaladores online e local)**: quando o Word esta aberto — inclusive processos `WINWORD` residuais em segundo plano, que bloqueavam o instalador — o usuario e instruido por um aviso destacado a SALVAR todo o trabalho e, apos confirmacao (digite `SIM`), o Word e encerrado forcadamente (`Stop-Process -Force`, com espera pela liberacao dos arquivos). Cancelamento interativo nao altera nada na maquina. Modo automatico: `-CloseWord` (sem confirmacao). Aplicado nas fases de instalacao e remocao.
+- **Novos contratos de teste** em `tests/Installer.Tests.ps1` para o instalador online (download via GitHub, ausencia de elevacao/`HKLM`, deploy em STARTUP + `stamp.png`, build via `VBComponents.Import` com conversao CP1252, payload embutido sintaticamente valido).
+- **Repositorio GitHub sincronizado** com todos os arquivos necessarios ao instalador online (`source/main/Mod_*.bas`, `dist/word_ui.exportedUI`, `dist/assets/stamp.png`), permitindo a instalacao direta em qualquer maquina com Word a partir de um unico `.cmd`.
+- Versao 11.3.0 alinhada em VERSION e Z7_STDPROPOSERS_VERSION.
+
+---
+
+## v11.1.0 — Z7 StdProposers
+
+### Complemento instalavel do Word (add-in)
+
+- **Projeto convertido em complemento global do Word**: os modulos `Mod_*.bas` sao compilados em `Z7_StdProposers.dotm`, instalado na pasta STARTUP do usuario (`%APPDATA%\Microsoft\Word\STARTUP`) e carregado automaticamente pelo Word em toda sessao (visivel em Arquivo > Opcoes > Suplementos).
+- **Novo instalador sem privilegios administrativos**: `scripts/Install-Z7StdProposers.ps1` (com wrapper `scripts/Install-Z7StdProposers.cmd`) compila o `.dotm` a partir de `source/main/` via automacao COM do Word, habilita "Confiar no acesso ao modelo de objeto do projeto VBA" em HKCU, instala a barra de acesso rapido (`dist/word_ui.exportedUI`) e remove (com backup previo) os modulos `Mod_*` legados do `Normal.dotm`, evitando macros duplicadas. Modos: `-CheckOnly`, `-BuildOnly` (gera `dist/Z7_StdProposers.dotm`), `-Uninstall` (`-PurgeKey` para apagar a chave API DPAPI; `-RestoreQat` para restaurar a barra anterior), `-NoQat`, `-KeepNormalModules`.
+- **Caminho legado preservado**: a macro `InstalarModulosZ7` (`Mod_15_Installer.bas`) continua disponivel para atualizacao manual via `Normal.dotm`.
+- **Novos contratos de teste**: `tests/Installer.Tests.ps1` valida ausencia de elevacao de privilegios (somente HKCU/APPDATA), deploy na pasta STARTUP, build via `VBComponents.Import` com conversao CP1252 e os modos do instalador.
+- Versao 11.1.0 alinhada em VERSION e Z7_STDPROPOSERS_VERSION.
+
+---
+
+## v11.0.0 — Z7 StdProposers
+
+### Reestruturacao (100% VBA)
+
+- **Projeto convertido integralmente para VBA nativo**: eliminado todo o codigo, dependencias e integracoes em Python. O projeto agora e autonomo e executa exclusivamente dentro do ambiente do Office, sem chamar scripts ou executaveis externos.
+- **Remocao completa do chat_ia** (Chat com IA - Leia): aplicativo, testes, artefatos dist/ e integracoes relacionadas removidos. O botao correspondente saiu da QAT (word_ui.exportedUI).
+- **Remocao do app config_prompt**: a configuracao de IA (chave API, modelos, prompt de correcao gramatical) passou a viver em strings simples do novo modulo Mod_14_AIConfig.bas, com dialogo nativo de consulta (ConfigurarPrompt em Mod_06_WordMacro.bas).
+- **Novo modulo Mod_15_Installer.bas**: instalador/normalizador 100% VBA (InstalarModulosZ7 com backup do Normal.dotm + VBComponents.Import; NormalizarEncodingBas para CP1252), substituindo os antigos utilitarios externos de importacao e encoding.
+- Mod_11_RevisionText.bas / Mod_12_AIStructure.bas: removidos DPAPI (CryptUnprotectData) e leitura de arquivos externos; chave, modelos e prompt obtidos de Mod_14_AIConfig.
+- ExecutarInstalador (Mod_07_Formatting.bas) agora delega ao instalador nativo (sem cmd.exe/installer.cmd).
+- Garantias anti prompt-injecao preservadas (envelope de dados + guard em codigo, sem remocao).
+- Testes: suites Python removidas; contratos de import/encoding redirecionados para Mod_15_Installer.bas; novo teste de integridade (projeto sem arquivos Python).
+
+### Sincronizacao de Versao
+
+- Versao 11.0.0 alinhada em VERSION e Z7_STDPROPOSERS_VERSION (Mod_01_Infrastructure.bas)
+
+### Seguranca da Chave API (DPAPI)
+
+- **Chave API protegida com DPAPI do Windows**: a chave OpenRouter deixou de existir como constante em texto puro (`AI_API_KEY`). Agora e cifrada com o DPAPI (Data Protection API) do proprio Windows (`crypt32.dll`, acessada via `Declare` em `Mod_14_AIConfig.bas` — sem executaveis externos) e persistida apenas como blob cifrado no Registro do usuario atual (`HKCU\Software\VB and VBA Program Settings\Z7_StdProposers\AI`).
+- **Novas macros em Mod_14_AIConfig**: `AI_ProtegerChave` (instalacao: pede a chave, cifra e grava), `AI_DefinirChave`, `AI_LimparChave`. `AI_GetAPIKey` descriptografa somente em memoria, no momento do uso; `AI_APIKeyConfigurada` indica se ha chave utilizavel.
+- O blob e inutilizavel fora da conta de Windows que o gerou (vinculo por usuario/mquina, com entropia propria do aplicativo).
+- Mensagens de `Mod_06`/`Mod_11`/`Mod_12` atualizadas para orientar a macro `AI_ProtegerChave`; contratos de teste e documentacao (README, `.clinerules/02` e `04`) sincronizados.
+
+### Limpeza de Codigo
+
+- **Remocao de elementos em desuso**: eliminados procedimentos, constantes e tipos sem uso em todo o projeto. Destaques: deteccao de padroes CPF/RG (`ContainsCPFPattern`, `ContainsRGPattern`); cluster LGPD/dados sensiveis de Mod_10 (`CheckSensitiveData`, `CheckDocumentIdentifiers` e validadores `IsValidCPF`/`IsValidCNPJ`/`IsLuhnValid`/contadores auxiliares); rotinas de backup/restore de listas e paragrafos centralizados (`BackupListFormats`, `RestoreListFormats`, `BackupCenteredParagraphs`, `RestoreCenteredParagraphs`, `CleanupCenteredParaBackup` e tipos `ListFormatInfo`/`CenteredParaInfo`); macros orfas (`ComentarElementosPropositura`, `TesteEspacoData`, `AbrirReadme`, `ConfirmarDesfazerPadronizacao`, `NotificarDesfazerPadronizacao`, `GetElementInfo`, `SafeFindReplace`, `SafeSetParagraphFormat`, `FormatFirstParagraph`, `FormatNumberedParagraphsIndent`, `FormatBulletedParagraphsIndent`, `RemovePageBreaks`, `GetSafeUserName`, `GetZ7StdProposersDataPath`, `IsTituloElement`, `IsEmentaElement`, `IsAssinaturaStart`) e constantes/ajustes orfaos (`PARAGRAPH_MIN_LENGTH`, `REQUIRED_STRING`, `TITULO_MIN_LENGTH`, `PLENARIO_TEXT`, `ASSINATURA_*`, `MAX_RETRY_ATTEMPTS`, `RETRY_DELAY_MS`, `CountDigitsInString` entre outros).
+- **Arquivos orfaos removidos**: `tests/Helpers/Encoding-Validator.ps1`, `tests/ProjectProtection.psm1` e `mcp/chrome.go` (sem referencias em workflows, scripts ou documentacao).
+- Contratos de teste e documentacao atualizados para o conjunto vivo de funcoes (guard multi-linha).
+
+---
 ## v10.8.1 — Z7 StdProposers
 
 ### Correcoes

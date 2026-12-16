@@ -70,6 +70,10 @@ Describe 'Z7_STDPROPOSERS - VBA Modular Architecture' {
 
             ($script:moduleNames -contains 'Mod_13_EmentaCoherence.bas') | Should Be $true
 
+            ($script:moduleNames -contains 'Mod_14_AIConfig.bas') | Should Be $true
+
+            ($script:moduleNames -contains 'Mod_15_Installer.bas') | Should Be $true
+
         }
 
 
@@ -222,9 +226,11 @@ Describe 'Z7_STDPROPOSERS - VBA Modular Architecture' {
 
 
 
-        It 'Mod_11_RevisionText usa caminhos centralizados de Mod_01_Infrastructure' {
+        It 'Mod_11_RevisionText usa configuracao centralizada de Mod_14_AIConfig' {
 
-            $script:moduleContent['Mod_11_RevisionText.bas'] | Should Match 'GetZ7StdProposersDataPath'
+            $script:moduleContent['Mod_11_RevisionText.bas'] | Should Match 'AI_GetAPIKey'
+
+            $script:moduleContent['Mod_11_RevisionText.bas'] | Should Match 'AI_GetPromptCorrecaoGramatical'
 
         }
 
@@ -340,15 +346,53 @@ Describe 'Z7_STDPROPOSERS - VBA Modular Architecture' {
 
 
 
-        It 'LerArquivoUTF8 existe em Mod_11_RevisionText' {
+        It 'Config de IA nao depende de arquivos externos (chave/modelos/prompt)' {
 
-            $script:moduleContent['Mod_11_RevisionText.bas'] | Should Match 'Private Function LerArquivoUTF8'
+            $script:moduleContent['Mod_11_RevisionText.bas'] | Should Not Match 'openrouter\.key'
+
+            $script:moduleContent['Mod_11_RevisionText.bas'] | Should Not Match 'selected_model\.txt'
+
+            $script:moduleContent['Mod_11_RevisionText.bas'] | Should Not Match 'revision_prompt\.txt'
+
+            $script:moduleContent['Mod_12_AIStructure.bas'] | Should Not Match 'openrouter\.key'
+
+            $script:moduleContent['Mod_12_AIStructure.bas'] | Should Not Match 'selected_model\.txt'
 
         }
 
 
 
-        It 'CarregarPromptRevisao usa LerArquivoUTF8 (nao Line Input)' {
+        It 'Mod_14 protege a chave API com DPAPI (sem texto puro)' {
+
+            $mod14 = $script:moduleContent['Mod_14_AIConfig.bas']
+
+            $mod14 | Should Not Match 'Public Const AI_API_KEY'
+
+            $mod14 | Should Match 'CryptProtectData'
+
+            $mod14 | Should Match 'CryptUnprotectData'
+
+            $mod14 | Should Match 'CRYPTPROTECT_UI_FORBIDDEN'
+
+            $mod14 | Should Match 'AI_ProtegerChave'
+
+            $mod14 | Should Match 'AI_DefinirChave'
+
+            $mod14 | Should Match 'AI_LimparChave'
+
+            $mod14 | Should Match 'SaveSetting'
+
+            $mod14 | Should Match 'DeleteSetting'
+
+            $mod14 | Should Match 'GetSetting'
+
+            $mod14 | Should Not Match 'openrouter\.key'
+
+        }
+
+
+
+        It 'CarregarPromptRevisao usa AI_GetPromptCorrecaoGramatical de Mod_14_AIConfig' {
 
             $mod11 = $script:moduleContent['Mod_11_RevisionText.bas']
 
@@ -356,23 +400,19 @@ Describe 'Z7_STDPROPOSERS - VBA Modular Architecture' {
 
             $match = [regex]::Match($mod11, 'Private Function CarregarPromptRevisao[\s\S]*?End Function')
 
-            $match.Value | Should Match 'LerArquivoUTF8'
-
-            $match.Value | Should Not Match 'Line Input'
+            $match.Value | Should Match 'AI_GetPromptCorrecaoGramatical'
 
         }
 
 
 
-        It 'CarregarModeloIA usa LerArquivoUTF8 (nao Line Input)' {
+        It 'CarregarModeloIA usa AI_GetModeloPrincipal de Mod_14_AIConfig' {
 
             $mod11 = $script:moduleContent['Mod_11_RevisionText.bas']
 
             $match = [regex]::Match($mod11, 'Private Function CarregarModeloIA[\s\S]*?End Function')
 
-            $match.Value | Should Match 'LerArquivoUTF8'
-
-            $match.Value | Should Not Match 'Line Input'
+            $match.Value | Should Match 'AI_GetModeloPrincipal'
 
         }
 
@@ -426,9 +466,11 @@ Describe 'Z7_STDPROPOSERS - VBA Modular Architecture' {
 
 
 
-        It 'Mod_12_AIStructure usa caminhos centralizados de Mod_01_Infrastructure' {
+        It 'Mod_12_AIStructure usa configuracao centralizada de Mod_14_AIConfig' {
 
-            $script:moduleContent['Mod_12_AIStructure.bas'] | Should Match 'GetZ7StdProposersDataPath'
+            $script:moduleContent['Mod_12_AIStructure.bas'] | Should Match 'AI_GetAPIKey'
+
+            $script:moduleContent['Mod_12_AIStructure.bas'] | Should Match 'AI_GetModeloPrincipal'
 
         }
 
@@ -1262,20 +1304,6 @@ Describe 'Z7_STDPROPOSERS - VBA Modular Architecture' {
 
         }
 
-        It 'SafeSetParagraphFormat aplica o guard multi-linha' {
-
-            $mod01 = $script:moduleContent['Mod_01_Infrastructure.bas']
-
-            $fn = [regex]::Match($mod01, '(?s)Public Function SafeSetParagraphFormat\(.*?End Function')
-
-            $fn.Success | Should Be $true
-
-            $fn.Value | Should Match 'ParagraphHasMultipleLines'
-
-            $fn.Value | Should Match 'wdAlignParagraphCenter'
-
-        }
-
         It 'Funcoes de elementos especiais aplicam o guard multi-linha' {
 
             $guarded = @(
@@ -1283,10 +1311,6 @@ Describe 'Z7_STDPROPOSERS - VBA Modular Architecture' {
                 @{ Module = 'Mod_02_Engine.bas'; Name = 'FormatImageParagraphsIndents' },
 
                 @{ Module = 'Mod_02_Engine.bas'; Name = 'CenterImageAfterPlenario' },
-
-                @{ Module = 'Mod_02_Engine.bas'; Name = 'RestoreCenteredParagraphs' },
-
-                @{ Module = 'Mod_07_Formatting.bas'; Name = 'FormatFirstParagraph' },
 
                 @{ Module = 'Mod_07_Formatting.bas'; Name = 'InsertFooterStamp' },
 
@@ -1332,9 +1356,7 @@ Describe 'Z7_STDPROPOSERS - VBA Modular Architecture' {
 
                 @{ Module = 'Mod_07_Formatting.bas'; Name = 'FormatPostEmentaBodyParagraphs' },
 
-                @{ Module = 'Mod_07_Formatting.bas'; Name = 'FormatSecondParagraph' },
-
-                @{ Module = 'Mod_07_Formatting.bas'; Name = 'FormatBulletedParagraphsIndent' }
+                @{ Module = 'Mod_07_Formatting.bas'; Name = 'FormatSecondParagraph' }
 
             )
 
@@ -1359,11 +1381,13 @@ Describe 'Z7_STDPROPOSERS - VBA Modular Architecture' {
 
     Context 'Timeout e fallback de IA (teto de 10s por tentativa)' {
 
-        It 'Mod_11 define MODELO_IA_FALLBACK_DEFAULT' {
+        It 'Mod_14_AIConfig define AI_MODELS_CONFIG com os modelos padrao' {
 
-            $script:moduleContent['Mod_11_RevisionText.bas'] | Should Match 'MODELO_IA_FALLBACK_DEFAULT'
+            $script:moduleContent['Mod_14_AIConfig.bas'] | Should Match 'AI_MODELS_CONFIG'
 
-            $script:moduleContent['Mod_11_RevisionText.bas'] | Should Match 'meta-llama/llama-3\.1-8b-instruct'
+            $script:moduleContent['Mod_14_AIConfig.bas'] | Should Match 'openai/gpt-oss-safeguard-20b'
+
+            $script:moduleContent['Mod_14_AIConfig.bas'] | Should Match 'meta-llama/llama-3\.1-8b-instruct'
 
         }
 
@@ -1423,7 +1447,7 @@ Describe 'Z7_STDPROPOSERS - VBA Modular Architecture' {
 
 
 
-        It 'CarregarModeloFallbackIA usa LerArquivoUTF8 e selected_fallback_model.txt' {
+        It 'CarregarModeloFallbackIA usa AI_GetModeloFallback de Mod_14_AIConfig' {
 
             $mod11 = $script:moduleContent['Mod_11_RevisionText.bas']
 
@@ -1431,11 +1455,7 @@ Describe 'Z7_STDPROPOSERS - VBA Modular Architecture' {
 
             $match.Success | Should Be $true
 
-            $match.Value | Should Match 'selected_fallback_model\.txt'
-
-            $match.Value | Should Match 'LerArquivoUTF8'
-
-            $match.Value | Should Not Match 'Line Input'
+            $match.Value | Should Match 'AI_GetModeloFallback'
 
         }
 
@@ -1514,6 +1534,80 @@ Describe 'Z7_STDPROPOSERS - VBA Modular Architecture' {
         It 'ParagraphHasField existe como funcao privada no Mod_07' {
 
             $script:moduleContent['Mod_07_Formatting.bas'] | Should Match 'Private Function ParagraphHasField\(para As Paragraph\) As Boolean'
+
+        }
+
+    }
+
+
+
+    Context 'Instalador nativo (Mod_15_Installer)' {
+
+        It 'Expoe InstalarModulosZ7 como entrypoint publico' {
+
+            $script:moduleContent['Mod_15_Installer.bas'] | Should Match '(?m)^Public Sub InstalarModulosZ7\(\)'
+
+        }
+
+        It 'Expoe NormalizarEncodingBas como entrypoint publico' {
+
+            $script:moduleContent['Mod_15_Installer.bas'] | Should Match '(?m)^Public Sub NormalizarEncodingBas\(\)'
+
+        }
+
+        It 'Instalador nao chama scripts nem executaveis externos' {
+
+            $mod15 = $script:moduleContent['Mod_15_Installer.bas']
+
+            $mod15 | Should Not Match 'WScript\.Shell'
+
+            $mod15 | Should Not Match 'cmd\.exe'
+
+            $mod15 | Should Not Match 'Shell '
+
+            $mod15 | Should Not Match 'CreateObject\("Shell'
+
+        }
+
+        It 'Instalador cria backup do Normal.dotm antes de alterar o projeto' {
+
+            $mod15 = $script:moduleContent['Mod_15_Installer.bas']
+
+            $match = [regex]::Match($mod15, 'Public Sub InstalarModulosZ7[\s\S]*?End Sub')
+
+            $match.Success | Should Be $true
+
+            $match.Value | Should Match 'FazerBackupNormal'
+
+        }
+
+    }
+
+
+
+    Context 'Configuracao de IA nativa (Mod_06_WordMacro)' {
+
+        It 'Expoe ConfigurarPrompt como entrypoint publico' {
+
+            $script:moduleContent['Mod_06_WordMacro.bas'] | Should Match '(?m)^Public Sub ConfigurarPrompt\(\)'
+
+        }
+
+        It 'ConfigurarPrompt nao depende de aplicativos externos' {
+
+            $mod6 = $script:moduleContent['Mod_06_WordMacro.bas']
+
+            $mod6 | Should Not Match 'WScript\.Shell'
+
+            $mod6 | Should Not Match 'cmd\.exe'
+
+            $mod6 | Should Not Match 'ResolverComando'
+
+        }
+
+        It 'Mod_04 mantem alias legado ConfigurarPromptGemini' {
+
+            $script:moduleContent['Mod_04_Main.bas'] | Should Match '(?m)^Public Sub ConfigurarPromptGemini\(\)'
 
         }
 
