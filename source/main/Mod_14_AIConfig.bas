@@ -94,6 +94,22 @@ Private Const AI_REG_KEY As String = "API_KEY_BLOB"
 #End If
 
 ' =============================================================================
+' MODELOS DE IA - formato: "modelo_principal|modelo_fallback"
+' (constantes de nivel de modulo, antes do primeiro procedimento)
+' =============================================================================
+Public Const AI_MODELS_CONFIG As String = _
+    "openai/gpt-oss-safeguard-20b|meta-llama/llama-3.1-8b-instruct"
+
+' Modelos padrao (usados quando AI_MODELS_CONFIG estiver vazio/malformado)
+Private Const AI_MODEL_PRIMARY_DEFAULT As String = _
+    "openai/gpt-oss-safeguard-20b"
+Private Const AI_MODEL_FALLBACK_DEFAULT As String = _
+    "meta-llama/llama-3.1-8b-instruct"
+
+' Separador entre modelo principal e modelo fallback em AI_MODELS_CONFIG
+Private Const AI_MODELS_SEPARATOR As String = "|"
+
+' =============================================================================
 ' 1. CHAVE API (protegida com DPAPI) - usar AI_ProtegerChave na instalacao
 ' =============================================================================
 ' A chave nao existe como constante/valor em texto no codigo: use as
@@ -284,20 +300,10 @@ Private Function AI_HexParaBytes(ByVal hexText As String) As Byte()
 End Function
 
 ' =============================================================================
-' 2. MODELOS DE IA - formato: "modelo_principal|modelo_fallback"
-'    Ja vem preenchido com os modelos padrao atuais.
+' 2. MODELOS DE IA (as constantes estao na secao de declaracoes, no inicio do
+'    modulo: declaracoes de nivel de modulo devem vir antes do primeiro
+'    procedimento - o VBA rejeita Const/Dim/Type apos End Sub/End Function)
 ' =============================================================================
-Public Const AI_MODELS_CONFIG As String = _
-    "openai/gpt-oss-safeguard-20b|meta-llama/llama-3.1-8b-instruct"
-
-' Modelos padrao (usados quando AI_MODELS_CONFIG estiver vazio/malformado)
-Private Const AI_MODEL_PRIMARY_DEFAULT As String = _
-    "openai/gpt-oss-safeguard-20b"
-Private Const AI_MODEL_FALLBACK_DEFAULT As String = _
-    "meta-llama/llama-3.1-8b-instruct"
-
-' Separador entre modelo principal e modelo fallback em AI_MODELS_CONFIG
-Private Const AI_MODELS_SEPARATOR As String = "|"
 
 ' =============================================================================
 ' MODELOS DE IA

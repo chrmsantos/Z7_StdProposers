@@ -1,3 +1,14 @@
+## v11.3.5 — Z7 StdProposers
+
+### Correcoes
+
+- **"Compilar erro em modo oculto: Mod_14_AIConfig" eliminado**: o VBA rejeita declaracoes de nivel de modulo depois de um procedimento ("Somente comentarios podem aparecer apos End Sub, End Function ou End Property"), e `Mod_14_AIConfig.bas` declarava `Public Const AI_MODELS_CONFIG` e as constantes de modelos DEPOIS de `End Function` — o modulo inteiro deixava de compilar no carregamento do complemento. As constantes foram movidas para a secao de declaracoes (antes do primeiro procedimento).
+- Causa confirmada com reprodutor minimo no Word (erro de compilacao reproduzido com a versao antiga; versao corrigida compila e executa em instancia limpa) e texto exato do dialogo capturado.
+- **Novo contrato de teste anti-regressao** (`tests/Encoding.Tests.ps1`): nenhum `.bas` pode conter `Const/Dim/Type/Enum/Declare` em nivel de modulo apos o primeiro procedimento.
+- Versao 11.3.5 alinhada em VERSION e Z7_STDPROPOSERS_VERSION.
+
+---
+
 ## v11.3.4 — Z7 StdProposers
 
 ### Correcoes

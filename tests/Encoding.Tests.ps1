@@ -599,6 +599,27 @@ Configuracao do sistema
                 $maxRun | Should BeLessThan 25
             }
         }
+
+        It 'Nenhuma declaracao de nivel de modulo apos o primeiro procedimento' {
+            # O VBA rejeita Const/Dim/Type/Declare depois de End Sub/End Function
+            # ("Somente comentarios podem aparecer apos End Sub...") - erro de
+            # compilacao em modo oculto no add-in. Declaracoes de nivel de modulo
+            # devem preceder o primeiro procedimento.
+            $basFiles = Get-VbaFiles
+            $basFiles | Should Not BeNullOrEmpty
+            foreach ($f in $basFiles) {
+                $cp1252 = [System.Text.Encoding]::GetEncoding(1252)
+                $lines = [System.IO.File]::ReadAllText($f.FullName, $cp1252) -split "`r?`n"
+                $inProc = $false
+                foreach ($line in $lines) {
+                    if ($line -match '^(Public |Private )?(Sub|Function|Property) ') { $inProc = $true; continue }
+                    if ($inProc -and $line -match '^(Public |Private |Global )?(Const|Dim|Type|Enum|Declare|ReDim|Static) ') {
+                        throw ('Declaracao de nivel de modulo apos procedimento em ' + $f.Name + ': ' + $line)
+                    }
+                }
+            }
+            $true | Should Be $true
+        }
     }
 }
 
