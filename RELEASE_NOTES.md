@@ -1,3 +1,13 @@
+## v11.3.4 — Z7 StdProposers
+
+### Correcoes
+
+- **Limpeza dos modulos legados do Normal.dotm funciona (instaladores online e local)**: o `FileName` que o Word reporta para o projeto do Normal nao confere com `NormalTemplate.FullName` (na pratica, um caminho incompleto e sem extensao, a partir do diretorio corrente do processo — ex. `C:\WINDOWS\system32\Normal`), entao o match por igualdade exata nunca encontrava o projeto e a limpeza era pulada com "Projeto VBA do Normal.dotm inacessivel". O novo `Get-NormalVbProject` localiza o projeto por `NormalTemplate.VBProject` e, em cascata, por FileName completo, pela folha do caminho (sem extensao) ou pelo nome do projeto ("Normal"), inicializando o VBE de sessoes novas com um documento temporario (que devolviam colecoes vazias).
+- Validado contra o estado real da maquina: o projeto do Normal e localizado e os 15 `Mod_*` legados sao corretamente apontados para remocao.
+- Versao 11.3.4 alinhada em VERSION e Z7_STDPROPOSERS_VERSION.
+
+---
+
 ## v11.3.3 — Z7 StdProposers
 
 ### Correcoes

@@ -738,6 +738,72 @@ function New-Z7AddIn {
     }
 }
 
+# Localiza o projeto VBA do Normal.dotm. O FileName reportado pelo Word para
+# esse projeto NAO confere com NormalTemplate.FullName (observado na pratica:
+# caminho incompleto, sem extensao, a partir do diretorio corrente do processo
+# - ex.: C:\WINDOWS\system32\Normal), entao o match nao pode depender dele.
+# Estrategia: (1) NormalTemplate.VBProject; (2) colecao VBE por FileName
+# completo, pela folha do caminho (sem extensao) ou pelo nome do projeto
+# ("Normal"). Um documento temporario inicializa o VBE de sessoes
+# recem-criadas, que devolvem colecoes vazias.
+function Get-NormalVbProject {
+    param([Parameter(Mandatory = $true)]$App)
+
+    $initDoc = $null
+    $needsInit = $true
+    try {
+        if ($App.VBE.VBProjects.Count -gt 0) { $needsInit = $false }
+    } catch {
+        $needsInit = $true
+    }
+    if ($needsInit) {
+        try { $initDoc = $App.Documents.Add() } catch { $initDoc = $null }
+    }
+
+    try {
+        $normalPath = $App.NormalTemplate.FullName
+        $normalBase = [System.IO.Path]::GetFileNameWithoutExtension($normalPath)
+
+        try {
+            $proj = $App.NormalTemplate.VBProject
+            if ($null -ne $proj -and $proj.Name -ieq 'Normal') {
+                return $proj
+            }
+        } catch { }
+
+        $count = 0
+        try {
+            $count = $App.VBE.VBProjects.Count
+        } catch {
+            return $null
+        }
+
+        for ($i = 1; $i -le $count; $i++) {
+            $proj = $null
+            try { $proj = $App.VBE.VBProjects.Item($i) } catch { continue }
+            if ($null -eq $proj) { continue }
+
+            $file = ''
+            try { $file = ([string]$proj.FileName).Trim() } catch { $file = '' }
+            if ($file -and ($file.TrimEnd('.') -ieq $normalPath.TrimEnd('.'))) { return $proj }
+
+            $base = ''
+            if ($file) {
+                try { $base = [System.IO.Path]::GetFileNameWithoutExtension($file) } catch { $base = '' }
+            }
+            if ($base -and ($base -ieq $normalBase)) { return $proj }
+
+            if ($proj.Name -ieq 'Normal') { return $proj }
+        }
+
+        return $null
+    } finally {
+        if ($null -ne $initDoc) {
+            try { $initDoc.Close(0) } catch { }
+        }
+    }
+}
+
 # ---------------------------------------------------------------------------
 # Limpeza da instalacao legada: modulos Mod_* dentro do Normal.dotm.
 # Reutiliza a sessao do Word recebida (-WordInfo): nunca cria nem fecha
@@ -759,15 +825,14 @@ function Remove-NormalZ7Modules {
     }
 
     $vbProj = $null
-    foreach ($proj in $app.VBE.VBProjects) {
-        if ($proj.FileName -ieq $normalPath) {
-            $vbProj = $proj
-            break
-        }
+    try {
+        $vbProj = Get-NormalVbProject -App $app
+    } catch {
+        $vbProj = $null
     }
 
     if ($null -eq $vbProj) {
-        Write-Warn 'Projeto VBA do Normal.dotm inacessivel; pulando limpeza (verifique AccessVBOM).'
+        Write-Warn 'Projeto VBA do Normal.dotm nao localizado; pulando limpeza dos modulos legados (verifique AccessVBOM e a politica de seguranca do Word).'
         return 0
     }
 

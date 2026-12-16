@@ -201,6 +201,12 @@ Describe 'Z7_STDPROPOSERS - Instalador do complemento Word (sem admin)' {
         It 'Permite manter os modulos legados (-KeepNormalModules)' {
             $installerContent | Should Match 'KeepNormalModules'
         }
+
+        It 'Localiza o projeto do Normal.dotm sem depender apenas de FileName' {
+            $installerContent | Should Match 'Get-NormalVbProject'
+            $installerContent | Should Match 'NormalTemplate\.VBProject'
+            $installerContent | Should Match 'GetFileNameWithoutExtension'
+        }
     }
 
     Context 'Wrapper CMD' {
@@ -340,6 +346,12 @@ Describe 'Z7_STDPROPOSERS - Instalador do complemento Word (sem admin)' {
             $onlineContent | Should Match 'KeepNormalModules'
             $onlineContent | Should Match 'VBComponents\.Remove'
             $onlineContent | Should Match 'backup_'
+        }
+
+        It 'Localiza o projeto do Normal.dotm sem depender apenas de FileName' {
+            $onlineContent | Should Match 'Get-NormalVbProject'
+            $onlineContent | Should Match 'NormalTemplate\.VBProject'
+            $onlineContent | Should Match 'GetFileNameWithoutExtension'
         }
 
         It 'Payload PowerShell embutido extrai e e sintaticamente valido' {
