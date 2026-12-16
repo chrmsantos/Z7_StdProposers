@@ -1,3 +1,12 @@
+## v11.3.1 — Z7 StdProposers
+
+### Barra de acesso rapido (Word.officeUI)
+
+- **`dist/word_ui.exportedUI` atualizado**: novo botao `AI_ProtegerChave` (captura da chave OpenRouter, icone `AdpPrimaryKey`) no lugar de `Configuracoes`; icone de `Corrigir Selecao com IA` ajustado (`FontSchemes`). Os instaladores (local e online) passam a publicar esta versao da barra.
+- Versao 11.3.1 alinhada em VERSION e Z7_STDPROPOSERS_VERSION.
+
+---
+
 ## v11.3.0 — Z7 StdProposers
 
 ### Instalador online standalone
