@@ -29,6 +29,10 @@ Option Explicit
 ' Mensagem pendente (preenchida por CheckEmentaCoherence, exibida ao final)
 Public echLastWarning As String
 
+' Mensagem pendente da validacao de abertura das indicacoes (preenchida por
+' CheckIndicacaoRequiredOpening; exibida por ShowIndicacaoRequiredOpeningWarning)
+Private echOpeningWarning As String
+
 Private Const ECH_ENABLED As Boolean = True
 Private Const ECH_MAX_CHARS As Long = 20000
 Private Const ECH_CAT_COUNT As Long = 9
@@ -100,6 +104,101 @@ Public Sub ShowEmentaCoherenceWarning()
     MsgBox msg, vbExclamation, ECH_TITLE
 End Sub
 
+' =============================================================================
+' VALIDACAO DA ABERTURA DAS INDICACOES (somente aviso; nao altera o documento)
+' =============================================================================
+' Confere o vocativo e o inicio do corpo contra o padrao institucional:
+'   Vocativo: "Excelentissimo Senhor Prefeito Municipal,"
+'   Corpo:    "Nos termos do Art. 108 do Regimento Interno desta Casa de Leis..."
+' Fora do padrao: preenche echOpeningWarning e o pipeline exibe o aviso ao final.
+' A correcao NUNCA e automatica; o usuario analisa e corrige manualmente,
+' preservando o conteudo original.
+' =============================================================================
+
+Public Sub CheckIndicacaoRequiredOpening(ByVal doc As Document)
+    On Error GoTo SafeExit
+
+    echOpeningWarning = ""
+    If doc Is Nothing Then Exit Sub
+
+    Dim isIndicacao As Boolean
+    Dim i As Long
+    Dim t As String
+    For i = 1 To doc.Paragraphs.Count
+        t = Trim$(Replace(doc.Paragraphs(i).Range.Text, vbCr, ""))
+        If Len(t) > 0 Then
+            If Left$(ECH_RemoveAccents(LCase$(t)), 9) = "indicacao" Then
+                isIndicacao = True
+            End If
+            Exit For
+        End If
+    Next i
+    If Not isIndicacao Then Exit Sub
+
+    Dim rngVoc As Range
+    Set rngVoc = GetVocativoRange(doc)
+    If rngVoc Is Nothing Then
+        echOpeningWarning = echOpeningWarning & "- Enderecamento nao identificado. Deve constar: " & _
+            Chr(34) & "Excelentissimo Senhor Prefeito Municipal," & Chr(34) & vbCrLf
+    Else
+        t = ECH_RemoveAccents(LCase$(Trim$(Replace(Replace(rngVoc.Text, vbCr, " "), vbTab, " "))))
+        If InStr(1, t, "excelentissimo senhor prefeito municipal", vbTextCompare) <> 1 Then
+            echOpeningWarning = echOpeningWarning & "- Enderecamento incorreto. Deve constar: " & _
+                Chr(34) & "Excelentissimo Senhor Prefeito Municipal," & Chr(34) & vbCrLf
+        End If
+    End If
+
+    Dim bodyText As String
+    bodyText = ""
+    Dim startAfter As Long
+    If Not rngVoc Is Nothing Then startAfter = rngVoc.End
+    For i = 1 To doc.Paragraphs.Count
+        If doc.Paragraphs(i).Range.Start >= startAfter Then
+            t = Trim$(Replace(doc.Paragraphs(i).Range.Text, vbCr, ""))
+            If Len(t) > 0 Then
+                bodyText = ECH_RemoveAccents(LCase$(t))
+                Exit For
+            End If
+        End If
+    Next i
+
+    If Len(bodyText) = 0 Or Left$(bodyText, Len("nos termos do art. 108 do regimento interno desta casa de leis")) <> _
+       "nos termos do art. 108 do regimento interno desta casa de leis" Then
+        echOpeningWarning = echOpeningWarning & "- Inicio do corpo fora do padrao. Deve comecar com: " & _
+            Chr(34) & "Nos termos do Art. 108 do Regimento Interno desta Casa de Leis..." & Chr(34) & vbCrLf
+    End If
+
+SafeExit:
+    If Err.Number <> 0 Then
+        LogMessage "VALIDACAO DA INDICACAO: falha na verificacao - " & Err.Description, LOG_LEVEL_WARNING
+        echOpeningWarning = ""
+    End If
+End Sub
+
+Public Sub ShowIndicacaoRequiredOpeningWarning()
+    If Len(echOpeningWarning) = 0 Then Exit Sub
+
+    MsgBox "ATENCAO - PADRAO DA INDICACAO" & vbCrLf & vbCrLf & _
+        "A indicacao nao esta de acordo com o padrao estabelecido pela Camara Municipal:" & _
+        vbCrLf & vbCrLf & echOpeningWarning & vbCrLf & _
+        "O enderecamento deve permanecer dirigido ao Prefeito Municipal, mesmo quando a solicitacao " & _
+        "envolver secretarias, departamentos ou o DAE." & vbCrLf & vbCrLf & _
+        "Nenhuma alteracao foi realizada automaticamente. Corrija o documento manualmente e execute novamente a verificacao.", _
+        vbExclamation, "Z7 - Validacao da Indicacao"
+    echOpeningWarning = ""
+End Sub
+
+Private Function ECH_RemoveAccents(ByVal value As String) As String
+    value = Replace(value, ChrW(225), "a"): value = Replace(value, ChrW(224), "a")
+    value = Replace(value, ChrW(227), "a"): value = Replace(value, ChrW(226), "a")
+    value = Replace(value, ChrW(233), "e"): value = Replace(value, ChrW(234), "e")
+    value = Replace(value, ChrW(237), "i")
+    value = Replace(value, ChrW(243), "o"): value = Replace(value, ChrW(244), "o")
+    value = Replace(value, ChrW(245), "o")
+    value = Replace(value, ChrW(250), "u"): value = Replace(value, ChrW(252), "u")
+    value = Replace(value, ChrW(231), "c")
+    ECH_RemoveAccents = value
+End Function
 ' Macro manual: verifica o documento ativo sem padronizar.
 ' Obs.: identifica a estrutura antes (IA com fallback para heuristica).
 Public Sub VerificarCoerenciaEmenta()

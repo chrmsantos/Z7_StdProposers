@@ -187,6 +187,7 @@ Public Function PreviousFormatting(doc As Document) As Boolean
 
     LogStepStart "Limpeza de sufixo da ementa"
     RemoveEmentaTrailingMunicipioSuffix doc
+    RemoveTrailingMunicipioFromBody doc
     LogStepComplete "Limpeza de sufixo da ementa"
 
     LogStepStart "Remocao de aspas da ementa"
@@ -195,6 +196,7 @@ Public Function PreviousFormatting(doc As Document) As Boolean
 
     LogStepStart "Substituicao de DAE por Poder Executivo Municipal em Indicacoes"
     ProcessEmentaIndicacao doc
+    ProcessEmentaRequerimentoInformacoes doc
     LogStepComplete "Substituicao de DAE por Poder Executivo Municipal em Indicacoes"
 
     LogStepStart "Formatacao de titulo"
@@ -369,6 +371,7 @@ Public Function PreviousFormattingPass2(doc As Document) As Boolean
 
     LogStepStart "Limpeza de sufixo da ementa (P2)"
     RemoveEmentaTrailingMunicipioSuffix doc
+    RemoveTrailingMunicipioFromBody doc
     LogStepComplete "Limpeza de sufixo da ementa (P2)"
 
     LogStepStart "Remocao de aspas da ementa (P2)"
@@ -377,6 +380,7 @@ Public Function PreviousFormattingPass2(doc As Document) As Boolean
 
     LogStepStart "Substituicao de DAE por Poder Executivo Municipal em Indicacoes (P2)"
     ProcessEmentaIndicacao doc
+    ProcessEmentaRequerimentoInformacoes doc
     LogStepComplete "Substituicao de DAE por Poder Executivo Municipal em Indicacoes (P2)"
 
     LogStepStart "Formatacao de titulo (P2)"

@@ -131,6 +131,8 @@ Public Sub PadronizarDocumentoMain()
     ' Executa verificacao de coerencia da Ementa x Corpo (Modulo 13)
     IncrementProgress "Verificando coerencia ementa x corpo"
     CheckEmentaCoherence doc
+    ' Verifica o vocativo e o inicio obrigatorio das indicacoes (somente aviso)
+    CheckIndicacaoRequiredOpening doc
 
     ' Executa formatacao em 2 passagens para garantir estabilidade
     ' Segunda passagem so executa se primeira fez alteracoes (flag dirty)
@@ -245,6 +247,7 @@ Public Sub PadronizarDocumentoMain()
 
     ' Exibe eventuais avisos de divergencia entre Ementa e Corpo (Modulo 13)
     ShowEmentaCoherenceWarning
+    ShowIndicacaoRequiredOpeningWarning
 
     If formattingCancelled Then
         GoTo Cleanup

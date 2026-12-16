@@ -1,3 +1,15 @@
+## v11.4.0 — Z7 StdProposers
+
+### Novas features de analise e manipulacao de texto (indicacoes e requerimentos)
+
+- **Padronizacao das indicacoes (`Mod_08_Ementa.bas`)**: `ProcessEmentaIndicacao` reescrito — todas as ementas de indicacoes passam a iniciar com "Indica ao Poder Executivo Municipal...", abrangendo as variantes "Indica/Sugere ao DAE" (agora explicitando ", por intermédio do DAE,") e as referencias nominais ao Prefeito Rafael Piovezan ("Indica ao Prefeito Municipal Rafael Piovezan...", "Indica ao Prefeito Rafael Piovezan...") e construcoes iniciadas por "Sugere ao". Nova rotina `RemoveTrailingMunicipioFromBody` remove a expressao "neste municipio" do corpo da indicacao (novos helpers `RemoveMunicipioSuffixFromText` e `FindEmentaParagraphForMunicipioCleanup`), preservando a justificativa; a limpeza da ementa ja existia.
+- **Conferencia do vocativo e do corpo das indicacoes (`Mod_13_EmentaCoherence.bas` + `Mod_04_Main.bas`)**: novas rotinas `CheckIndicacaoRequiredOpening` e `ShowIndicacaoRequiredOpeningWarning` validam o vocativo ("Excelentissimo Senhor Prefeito Municipal,") e o inicio do corpo ("Nos termos do Art. 108 do Regimento Interno desta Casa de Leis..."). Fora do padrao, o sistema exibe AVISO — a correcao nunca e automatica; o usuario analisa e corrige manualmente, preservando o conteudo original. Novo helper `ECH_RemoveAccents` para comparacao insensivel a acentuacao.
+- **Padronizacao dos requerimentos de informacoes (`Mod_08_Ementa.bas` + `Mod_03_Pipeline.bas`)**: nova rotina `ProcessEmentaRequerimentoInformacoes` identifica documentos REQUERIMENTO com ementa de pedido de informacoes enderecada ao Prefeito Municipal (`HasPrefeitoAddressNearEnd`) e ajusta o inicio da ementa para "Requer informações ao Poder Executivo Municipal...", evitando duplicidade quando ja padronizada e preservando o restante da ementa, o corpo e o enderecamento. Integrada ao pipeline nas duas passagens, junto de `RemoveTrailingMunicipioFromBody`.
+- **Novos contratos de teste** em `tests/VBA.Tests.ps1` para as tres features (padronizacao de ementas, validacao com aviso e wiring do pipeline).
+- Versao 11.4.0 alinhada em VERSION e Z7_STDPROPOSERS_VERSION.
+
+---
+
 ## v11.3.5 — Z7 StdProposers
 
 ### Correcoes

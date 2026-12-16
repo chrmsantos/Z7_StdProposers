@@ -389,64 +389,72 @@ End Sub
 Public Sub ProcessEmentaIndicacao(doc As Document)
     On Error GoTo ErrorHandler
 
+    If doc Is Nothing Then Exit Sub
+
     Dim titleRng As Range
     Set titleRng = GetTituloRange(doc)
     If titleRng Is Nothing Then Exit Sub
 
     Dim titleText As String
-    titleText = Trim$(titleRng.text)
-    If Right$(titleText, 1) = vbCr Then titleText = Left$(titleText, Len(titleText) - 1)
-    titleText = Trim$(titleText)
+    titleText = UCase$(Trim$(Replace(titleRng.Text, vbCr, "")))
+    If Left$(titleText, 6) <> "INDICA" Then Exit Sub
 
-    Dim lowerTitle As String
-    lowerTitle = LCase$(titleText)
+    Dim ementaRng As Range
+    Set ementaRng = GetEmentaRange(doc)
+    If ementaRng Is Nothing Then Set ementaRng = FindEmentaParagraphForMunicipioCleanup(doc)
+    If ementaRng Is Nothing Then Exit Sub
 
-    ' Verifica se o t�tulo come�a com "INDICA��O" ou "INDICACAO"
-    If Left$(lowerTitle, 9) = "indica��o" Or Left$(lowerTitle, 9) = "indicacao" Then
-        Dim ementaRng As Range
-        Set ementaRng = GetEmentaRange(doc)
-        If ementaRng Is Nothing Then Exit Sub
+    Dim originalText As String
+    originalText = ementaRng.Text
+    Dim hasCr As Boolean
+    hasCr = (Right$(originalText, 1) = vbCr)
+    If hasCr Then originalText = Left$(originalText, Len(originalText) - 1)
 
-        Dim ementaText As String
-        ementaText = ementaRng.text
+    Dim txt As String
+    txt = Trim$(Replace(originalText, ChrW(160), " "))
+    Dim lowerTxt As String
+    lowerTxt = LCase$(txt)
+    Dim prefix As String
+    Dim replacement As String
 
-        ' Remove o par�grafo vbCr final para manipula��o de string
-        Dim hasCr As Boolean
-        hasCr = (Right$(ementaText, 1) = vbCr)
-        
-        Dim cleanEmenta As String
-        cleanEmenta = ementaText
-        If hasCr Then cleanEmenta = Left$(cleanEmenta, Len(cleanEmenta) - 1)
+    ' Literal acentuado em construcao ASCII-safe: "por intermedio do DAE".
+    Dim daeMid As String
+    daeMid = "por interm" & ChrW(233) & "dio do DAE"
 
-        Dim trimEmenta As String
-        trimEmenta = Trim$(cleanEmenta)
-
-        Dim lowerTrimEmenta As String
-        lowerTrimEmenta = LCase$(trimEmenta)
-
-        Dim modified As Boolean
-        modified = False
-
-        ' Verifica se come�a com "Indica ao DAE" ou "Sugere ao DAE" (13 caracteres)
-        If Len(lowerTrimEmenta) >= 13 Then
-            If Left$(lowerTrimEmenta, 13) = "indica ao dae" Then
-                trimEmenta = "Indica ao Poder Executivo Municipal" & Mid$(trimEmenta, 14)
-                modified = True
-            ElseIf Left$(lowerTrimEmenta, 13) = "sugere ao dae" Then
-                trimEmenta = "Indica ao Poder Executivo Municipal" & Mid$(trimEmenta, 14)
-                modified = True
-            End If
-        End If
-
-        If modified Then
-            If hasCr Then
-                SafeReplaceText ementaRng, trimEmenta & vbCr
+    ' DAE: explicita que a medida sera executada por intermedio da autarquia.
+    prefix = "indica ao dae"
+    If Left$(lowerTxt, Len(prefix)) = prefix Then
+        replacement = "Indica ao Poder Executivo Municipal, " & daeMid & "," & Mid$(txt, Len(prefix) + 1)
+    ElseIf Left$(lowerTxt, Len("sugere ao dae")) = "sugere ao dae" Then
+        prefix = "sugere ao dae"
+        replacement = "Indica ao Poder Executivo Municipal, " & daeMid & "," & Mid$(txt, Len(prefix) + 1)
+    Else
+        ' Padroniza referencias nominais ao prefeito e construcoes iniciadas por Sugere.
+        prefix = "indica ao prefeito municipal rafael piovezan"
+        If Left$(lowerTxt, Len(prefix)) = prefix Then
+            replacement = "Indica ao Poder Executivo Municipal" & Mid$(txt, Len(prefix) + 1)
+        Else
+            prefix = "indica ao prefeito rafael piovezan"
+            If Left$(lowerTxt, Len(prefix)) = prefix Then
+                replacement = "Indica ao Poder Executivo Municipal" & Mid$(txt, Len(prefix) + 1)
+            ElseIf Left$(lowerTxt, Len("sugere ao ")) = "sugere ao " Then
+                prefix = "sugere ao "
+                replacement = "Indica ao Poder Executivo Municipal " & Mid$(txt, Len(prefix) + 1)
             Else
-                SafeReplaceText ementaRng, trimEmenta
+                prefix = ""
+                replacement = txt
             End If
-            documentDirty = True
-            LogMessage "ProcessEmentaIndicacao: Ementa da Indicacao atualizada de DAE para Poder Executivo Municipal", LOG_LEVEL_INFO
         End If
+    End If
+
+    If prefix <> "" Then
+        If hasCr Then
+            SafeReplaceText ementaRng, replacement & vbCr
+        Else
+            SafeReplaceText ementaRng, replacement
+        End If
+        documentDirty = True
+        LogMessage "ProcessEmentaIndicacao: ementa padronizada para o Poder Executivo Municipal", LOG_LEVEL_INFO
     End If
 
     Exit Sub
@@ -454,6 +462,238 @@ Public Sub ProcessEmentaIndicacao(doc As Document)
 ErrorHandler:
     LogMessage "Erro ao processar ementa da indicacao: " & Err.Description, LOG_LEVEL_WARNING
 End Sub
+
+' Localiza o paragrafo de ementa quando GetEmentaRange nao identificou:
+' a primeira linha preenchida apos o titulo INDICA*.
+Private Function FindEmentaParagraphForMunicipioCleanup(ByVal doc As Document) As Range
+    On Error GoTo SafeExit
+
+    Dim i As Long
+    Dim txt As String
+    Dim foundTitle As Boolean
+
+    For i = 1 To doc.Paragraphs.Count
+        txt = doc.Paragraphs(i).Range.Text
+        txt = Replace(txt, vbCr, "")
+        txt = Replace(txt, vbLf, "")
+        txt = Trim$(txt)
+
+        If Not foundTitle Then
+            ' O prefixo INDICA e ASCII: evita falhas de comparacao por acentuacao.
+            If UCase$(Left$(txt, 6)) = "INDICA" Then foundTitle = True
+        ElseIf Len(txt) > 0 Then
+            ' A primeira linha preenchida depois do titulo e a ementa.
+            Set FindEmentaParagraphForMunicipioCleanup = doc.Paragraphs(i).Range
+            Exit Function
+        End If
+    Next i
+
+SafeExit:
+    Set FindEmentaParagraphForMunicipioCleanup = Nothing
+End Function
+
+' Remove o sufixo "neste municipio" (com/sem acento e virgula) do fim do texto,
+' preservando o restante e aplicando a regra do ponto final.
+Private Function RemoveMunicipioSuffixFromText(ByVal sourceText As String, ByRef changed As Boolean) As String
+    Dim txt As String
+    Dim tokenAccented As String
+    Dim tokenPlain As String
+    Dim pos As Long
+    Dim tokenLen As Long
+
+    changed = False
+    txt = Replace(sourceText, ChrW(160), " ")
+    txt = Trim$(txt)
+
+    ' Remove o ponto final temporariamente para localizar o sufixo no fim.
+    If Len(txt) > 0 Then
+        If Right$(txt, 1) = "." Then txt = RTrim$(Left$(txt, Len(txt) - 1))
+    End If
+
+    tokenAccented = "neste munic" & ChrW(237) & "pio"
+    tokenPlain = "neste municipio"
+    pos = InStrRev(LCase$(txt), tokenAccented, -1, vbTextCompare)
+    tokenLen = Len(tokenAccented)
+    If pos = 0 Then
+        pos = InStrRev(LCase$(txt), tokenPlain, -1, vbTextCompare)
+        tokenLen = Len(tokenPlain)
+    End If
+
+    If pos > 0 Then
+        ' So remove quando o sufixo estiver efetivamente no final do texto.
+        If Len(Trim$(Mid$(txt, pos + tokenLen))) = 0 Then
+            txt = RTrim$(Left$(txt, pos - 1))
+            If Len(txt) > 0 Then
+                If Right$(txt, 1) = "," Then txt = RTrim$(Left$(txt, Len(txt) - 1))
+            End If
+            changed = True
+        End If
+    End If
+
+    If changed And Len(txt) > 0 Then
+        If Right$(txt, 1) <> "." Then txt = txt & "."
+    End If
+    RemoveMunicipioSuffixFromText = txt
+End Function
+
+' Remove o sufixo "neste municipio" do CORPO da indicacao, preservando a
+' justificativa: o intervalo do corpo ja e delimitado pela estrutura
+' identificada (GetCorpoRange exclui ementa, vocativo e justificativa).
+Public Sub RemoveTrailingMunicipioFromBody(ByVal doc As Document)
+    On Error GoTo ErrorHandler
+
+    If doc Is Nothing Then Exit Sub
+
+    Dim corpoRng As Range
+    Set corpoRng = GetCorpoRange(doc)
+    If corpoRng Is Nothing Then Exit Sub
+
+    Dim paras As Paragraphs
+    Set paras = corpoRng.Paragraphs
+
+    Dim i As Long
+    For i = paras.Count To 1 Step -1
+        Dim paraText As String
+        paraText = paras(i).Range.Text
+        Dim hasCr As Boolean
+        hasCr = (Right$(paraText, 1) = vbCr)
+        If hasCr Then paraText = Left$(paraText, Len(paraText) - 1)
+
+        Dim changed As Boolean
+        Dim revisedText As String
+        revisedText = RemoveMunicipioSuffixFromText(paraText, changed)
+
+        If changed Then
+            Dim paraRng As Range
+            Set paraRng = paras(i).Range.Duplicate
+            If paraRng.End > paraRng.Start Then
+                If Right$(paraRng.Text, 1) = vbCr Then paraRng.End = paraRng.End - 1
+            End If
+            paraRng.Text = revisedText
+            documentDirty = True
+        End If
+    Next i
+
+    Exit Sub
+
+ErrorHandler:
+    LogMessage "Erro ao remover sufixo do corpo: " & Err.Description, LOG_LEVEL_WARNING
+End Sub
+
+' Padroniza a ementa de REQUERIMENTOS de informacoes dirigidos ao Prefeito
+' Municipal: "Requer informacoes ao Poder Executivo Municipal...".
+' Evita repetir a expressao quando ja padronizada e preserva o restante da
+' ementa, o corpo e o enderecamento do documento.
+Public Sub ProcessEmentaRequerimentoInformacoes(ByVal doc As Document)
+    On Error GoTo ErrorHandler
+
+    If doc Is Nothing Then Exit Sub
+
+    Dim titleRng As Range
+    Set titleRng = GetTituloRange(doc)
+    If titleRng Is Nothing Then Exit Sub
+
+    Dim titleText As String
+    titleText = UCase$(Trim$(Replace(titleRng.Text, vbCr, "")))
+    If Left$(titleText, 12) <> "REQUERIMENTO" Then Exit Sub
+
+    ' Confirma que o destinatario formal ao Prefeito aparece no trecho final.
+    If Not HasPrefeitoAddressNearEnd(doc) Then Exit Sub
+
+    Dim ementaRng As Range
+    Set ementaRng = GetEmentaRange(doc)
+    If ementaRng Is Nothing Then Exit Sub
+
+    Dim originalText As String
+    originalText = ementaRng.Text
+    Dim hasCr As Boolean
+    hasCr = (Right$(originalText, 1) = vbCr)
+    If hasCr Then originalText = Left$(originalText, Len(originalText) - 1)
+
+    Dim txt As String
+    txt = Trim$(Replace(originalText, ChrW(160), " "))
+    Dim lowerTxt As String
+    lowerTxt = LCase$(txt)
+
+    ' Aplica somente a requerimentos cuja ementa trate de pedido de informacoes.
+    If Left$(lowerTxt, 7) <> "requer " Then Exit Sub
+    If InStr(1, lowerTxt, "inform", vbTextCompare) = 0 Then Exit Sub
+
+    ' Literais acentuados em construcao ASCII-safe ("informacoes").
+    Dim infoAcc As String
+    infoAcc = "informa" & ChrW(231) & ChrW(245) & "es"
+
+    Dim accToPoder As String
+    Dim plainToPoder As String
+    Dim accToPrefeito As String
+    Dim plainToPrefeito As String
+    Dim accOnly As String
+    Dim plainOnly As String
+    accToPoder = "requer " & infoAcc & " ao poder executivo municipal"
+    plainToPoder = "requer informacoes ao poder executivo municipal"
+    accToPrefeito = "requer " & infoAcc & " ao prefeito municipal"
+    plainToPrefeito = "requer informacoes ao prefeito municipal"
+    accOnly = "requer " & infoAcc
+    plainOnly = "requer informacoes"
+
+    ' Evita duplicidade e normaliza eventual destinatario nominal.
+    If InStr(1, lowerTxt, accToPoder, vbTextCompare) = 1 _
+       Or InStr(1, lowerTxt, plainToPoder, vbTextCompare) = 1 Then Exit Sub
+
+    Dim remainder As String
+    If Left$(lowerTxt, Len(accToPrefeito)) = accToPrefeito Then
+        remainder = Mid$(txt, Len(accToPrefeito) + 1)
+    ElseIf Left$(lowerTxt, Len(plainToPrefeito)) = plainToPrefeito Then
+        remainder = Mid$(txt, Len(plainToPrefeito) + 1)
+    ElseIf Left$(lowerTxt, Len(accOnly)) = accOnly Then
+        remainder = Mid$(txt, Len(accOnly) + 1)
+    ElseIf Left$(lowerTxt, Len(plainOnly)) = plainOnly Then
+        remainder = Mid$(txt, Len(plainOnly) + 1)
+    Else
+        Exit Sub
+    End If
+
+    Dim replacement As String
+    replacement = "Requer " & infoAcc & " ao Poder Executivo Municipal" & remainder
+
+    If hasCr Then
+        SafeReplaceText ementaRng, replacement & vbCr
+    Else
+        SafeReplaceText ementaRng, replacement
+    End If
+
+    documentDirty = True
+    LogMessage "ProcessEmentaRequerimentoInformacoes: destinatario Poder Executivo Municipal explicitado na ementa", LOG_LEVEL_INFO
+    Exit Sub
+
+ErrorHandler:
+    LogMessage "Erro ao padronizar ementa de requerimento de informacoes: " & Err.Description, LOG_LEVEL_WARNING
+End Sub
+
+' Confirma que o documento esta formalmente enderecado ao Prefeito Municipal
+' no trecho final (voce de tratamento da indicacao/requerimento).
+Private Function HasPrefeitoAddressNearEnd(ByVal doc As Document) As Boolean
+    On Error GoTo SafeExit
+    HasPrefeitoAddressNearEnd = False
+    If doc Is Nothing Then Exit Function
+
+    Dim firstCheck As Long
+    Dim i As Long
+    Dim txt As String
+    firstCheck = doc.Paragraphs.Count - 12
+    If firstCheck < 1 Then firstCheck = 1
+
+    For i = doc.Paragraphs.Count To firstCheck Step -1
+        txt = UCase$(Trim$(Replace(doc.Paragraphs(i).Range.Text, vbCr, "")))
+        If InStr(1, txt, "PREFEITO MUNICIPAL", vbTextCompare) > 0 _
+           Or InStr(1, txt, "PREFEITO RAFAEL", vbTextCompare) > 0 _
+           Or InStr(1, txt, "PREFEITO", vbTextCompare) > 0 And InStr(1, txt, "EXCELENT", vbTextCompare) > 0 Then
+            HasPrefeitoAddressNearEnd = True
+            Exit Function
+        End If
+    Next i
+SafeExit:
+End Function
 
 
 Public Function GetEmentaLeadingLabelDeleteLen(ByVal txt As String) As Long

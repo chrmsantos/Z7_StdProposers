@@ -1613,5 +1613,60 @@ Describe 'Z7_STDPROPOSERS - VBA Modular Architecture' {
 
     }
 
+    Context 'Features de texto: indicacoes e requerimentos (integracao)' {
+
+        It 'Mod_08 padroniza ementas de indicacoes (DAE, Piovezan, Sugere ao)' {
+
+            $script:moduleContent['Mod_08_Ementa.bas'] | Should Match 'sugere ao dae'
+            $script:moduleContent['Mod_08_Ementa.bas'] | Should Match 'rafael piovezan'
+            $script:moduleContent['Mod_08_Ementa.bas'] | Should Match 'por interm'
+            $script:moduleContent['Mod_08_Ementa.bas'] | Should Match 'sugere ao '
+
+        }
+
+        It 'Mod_08 padroniza ementas de requerimentos de informacoes' {
+
+            $script:moduleContent['Mod_08_Ementa.bas'] | Should Match '(?m)^Public Sub ProcessEmentaRequerimentoInformacoes\('
+            $script:moduleContent['Mod_08_Ementa.bas'] | Should Match 'ao Poder Executivo Municipal'
+            $script:moduleContent['Mod_08_Ementa.bas'] | Should Match 'HasPrefeitoAddressNearEnd'
+            $script:moduleContent['Mod_08_Ementa.bas'] | Should Match 'REQUERIMENTO'
+
+        }
+
+        It 'Mod_08 remove "neste municipio" do corpo preservando a justificativa' {
+
+            $script:moduleContent['Mod_08_Ementa.bas'] | Should Match '(?m)^Public Sub RemoveTrailingMunicipioFromBody\('
+            $script:moduleContent['Mod_08_Ementa.bas'] | Should Match 'RemoveMunicipioSuffixFromText'
+            $script:moduleContent['Mod_08_Ementa.bas'] | Should Match 'GetCorpoRange'
+
+        }
+
+        It 'Mod_13 valida vocativo e abertura das indicacoes somente com aviso' {
+
+            $script:moduleContent['Mod_13_EmentaCoherence.bas'] | Should Match '(?m)^Public Sub CheckIndicacaoRequiredOpening\('
+            $script:moduleContent['Mod_13_EmentaCoherence.bas'] | Should Match '(?m)^Public Sub ShowIndicacaoRequiredOpeningWarning\('
+            $script:moduleContent['Mod_13_EmentaCoherence.bas'] | Should Match 'Nenhuma alteracao foi realizada automaticamente'
+            $script:moduleContent['Mod_13_EmentaCoherence.bas'] | Should Match 'nos termos do art\. 108'
+
+        }
+
+        It 'Mod_03 integra as rotinas novas nas duas passagens do pipeline' {
+
+            $mod3 = $script:moduleContent['Mod_03_Pipeline.bas']
+            ([regex]::Matches($mod3, 'ProcessEmentaRequerimentoInformacoes')).Count | Should Be 2
+            ([regex]::Matches($mod3, 'RemoveTrailingMunicipioFromBody')).Count | Should Be 2
+
+        }
+
+        It 'Mod_04 dispara a validacao e o aviso das indicacoes no pipeline' {
+
+            $mod4 = $script:moduleContent['Mod_04_Main.bas']
+            $mod4 | Should Match 'CheckIndicacaoRequiredOpening doc'
+            $mod4 | Should Match 'ShowIndicacaoRequiredOpeningWarning'
+
+        }
+
+    }
+
 }
 
