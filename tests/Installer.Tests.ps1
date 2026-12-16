@@ -77,6 +77,11 @@ Describe 'Z7_STDPROPOSERS - Instalador do complemento Word (sem admin)' {
             $installerContent | Should Match 'Ensure-WordProcessesClosed'
             $installerContent | Should Match '(?s)Close-WordApplication \$wordInfo.*Install-QatCustomization'
         }
+
+        It 'Publica o .dotm em STARTUP apenas com o Word totalmente fechado (com retry)' {
+            $installerContent | Should Match 'Copy-FileWithRetry'
+            $installerContent | Should Match '(?s)Close-WordApplication \$wordInfo.*Copy-FileWithRetry'
+        }
     }
 
     Context 'Build do complemento (.dotm) a partir do codigo-fonte' {
@@ -283,6 +288,11 @@ Describe 'Z7_STDPROPOSERS - Instalador do complemento Word (sem admin)' {
         It 'Grava a QAT apenas com o Word totalmente fechado (apos Close-WordApplication)' {
             $onlineContent | Should Match 'Ensure-WordProcessesClosed'
             $onlineContent | Should Match '(?s)Close-WordApplication \$wordInfo.*Install-QatCustomization'
+        }
+
+        It 'Publica o .dotm em STARTUP apenas com o Word totalmente fechado (com retry)' {
+            $onlineContent | Should Match 'Copy-FileWithRetry'
+            $onlineContent | Should Match '(?s)Close-WordApplication \$wordInfo.*Copy-FileWithRetry'
         }
 
         It 'Suporta os modos de operacao do instalador local' {

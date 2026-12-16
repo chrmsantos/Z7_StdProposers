@@ -1,3 +1,13 @@
+## v11.3.3 — Z7 StdProposers
+
+### Correcoes
+
+- **Reinstalacao/atualizacao do complemento funciona (instaladores online e local)**: a sessao do Word criada para o build carrega o `Z7_StdProposers.dotm` existente da pasta STARTUP como complemento global e mantem o arquivo com escrita negada — o backup (leitura) passava, mas a copia do novo complemento falhava com "o arquivo esta sendo usado por outro processo". A publicacao em STARTUP agora acontece apenas com o Word totalmente fechado (`Ensure-WordProcessesClosed`), com `Copy-FileWithRetry` (5 tentativas) para handles liberados com atraso pelo Windows.
+- Publicacao em duas fases explicitas: compilacao em staging (sem alterar nada na maquina em caso de falha) e publicacao pos-fechamento; a remocao (`-Uninstall`) tambem opera apenas com o Word fechado.
+- Versao 11.3.3 alinhada em VERSION e Z7_STDPROPOSERS_VERSION.
+
+---
+
 ## v11.3.2 — Z7 StdProposers
 
 ### Correcoes

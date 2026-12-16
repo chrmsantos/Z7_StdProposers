@@ -141,6 +141,29 @@ function Backup-File {
     return $backupPath
 }
 
+# Copia com repeticao: mesmo com o Word fechado, o Windows pode manter uma
+# alca de escrita negada por um instante (busca/indexacao/antivirus).
+function Copy-FileWithRetry {
+    param(
+        [Parameter(Mandatory = $true)][string]$Source,
+        [Parameter(Mandatory = $true)][string]$Destination
+    )
+
+    $lastError = 'erro desconhecido'
+    for ($attempt = 1; $attempt -le 5; $attempt++) {
+        try {
+            Copy-Item -LiteralPath $Source -Destination $Destination -Force
+            return
+        } catch {
+            $lastError = $_.Exception.Message
+            if ($attempt -lt 5) {
+                Start-Sleep -Milliseconds 500
+            }
+        }
+    }
+    throw ('falha ao copiar ' + $Source + ' para ' + $Destination + ': ' + $lastError)
+}
+
 function Test-WordRunning {
     $proc = Get-Process -Name 'WINWORD' -ErrorAction SilentlyContinue
     return ($null -ne $proc)
@@ -620,13 +643,44 @@ function Invoke-Install {
     # reutilizada e nunca fechada.
     $wordInfo = $null
     try {
-        $wordInfo = Get-WordApplication
-
-        # Fase critica: build + publicacao em STARTUP. Falha aqui NAO deixa
-        # a instalacao pela metade (nada publicado).
         try {
-            $imported = New-Z7AddIn -OutputDotm $stagedDotm -WordInfo $wordInfo
+            $wordInfo = Get-WordApplication
 
+            # Fase critica 1: compilacao em staging. Falha aqui NAO altera nada.
+            try {
+                $imported = New-Z7AddIn -OutputDotm $stagedDotm -WordInfo $wordInfo
+            } catch {
+                Write-Fail ('o complemento NAO foi compilado. Detalhe: ' + $_.Exception.Message)
+                return 1
+            }
+
+            # Fase de melhor esforco: falha aqui NAO desfaz a compilacao e e
+            # reportada como aviso, com o estado real.
+            if ($KeepNormalModules) {
+                Write-Step 'Limpeza do Normal.dotm ignorada (-KeepNormalModules)'
+            } else {
+                try {
+                    Remove-NormalZ7Modules -WordInfo $wordInfo | Out-Null
+                } catch {
+                    Write-Warn ('falha na limpeza do Normal.dotm: ' + $_.Exception.Message + '. O complemento ja esta instalado; remova os modulos antigos manualmente (Alt+F11) se necessario.')
+                }
+            }
+
+        } finally {
+            Close-WordApplication $wordInfo
+        }
+
+        # Fase critica 2: publicacao em STARTUP. O alvo fica com escrita
+        # negada enquanto qualquer sessao do Word o mantem carregado como
+        # complemento global (inclusive a propria sessao de build); publica
+        # apenas com o Word totalmente fechado. Falha aqui NAO deixa a
+        # instalacao pela metade (nada publicado).
+        if (-not (Ensure-WordProcessesClosed)) {
+            Write-Fail ('o complemento NAO foi instalado: ' + $Script:DotmTarget + ' continua em uso (o Word esta aberto). Feche o Word e execute novamente.')
+            return 1
+        }
+
+        try {
             if (Test-Path -LiteralPath $Script:DotmTarget) {
                 try {
                     Backup-File -Path $Script:DotmTarget | Out-Null
@@ -634,43 +688,29 @@ function Invoke-Install {
                     Write-Warn ('backup do complemento anterior falhou: ' + $_.Exception.Message)
                 }
             }
-            Copy-Item -LiteralPath $stagedDotm -Destination $Script:DotmTarget -Force
+            Copy-FileWithRetry -Source $stagedDotm -Destination $Script:DotmTarget
             Write-Ok ('complemento instalado em ' + $Script:DotmTarget + ' (' + $imported + ' modulo(s))')
         } catch {
             Write-Fail ('o complemento NAO foi instalado. Detalhe: ' + $_.Exception.Message)
             return 1
         }
 
-        # Fases de melhor esforco: falha aqui NAO desfaz a instalacao do
-        # complemento e e reportada como aviso, com o estado real.
-        if ($KeepNormalModules) {
-            Write-Step 'Limpeza do Normal.dotm ignorada (-KeepNormalModules)'
-        } else {
+        # A barra de acesso rapido so pode ser gravada com o Word totalmente
+        # fechado: o Word regrava o Word.officeUI na saida com o estado em
+        # memoria e descartaria a personalizacao recem-instalada.
+        if (Ensure-WordProcessesClosed) {
             try {
-                Remove-NormalZ7Modules -WordInfo $wordInfo | Out-Null
+                Install-QatCustomization
             } catch {
-                Write-Warn ('falha na limpeza do Normal.dotm: ' + $_.Exception.Message + '. O complemento ja esta instalado; remova os modulos antigos manualmente (Alt+F11) se necessario.')
+                Write-Warn ('falha ao instalar a barra de acesso rapido: ' + $_.Exception.Message + '. O complemento ja esta instalado.')
             }
+        } else {
+            Write-Warn 'barra de acesso rapido nao gravada (o Word ainda estava em execucao). O complemento ja esta instalado; reinstale com o Word fechado para aplicar a barra.'
         }
-
     } finally {
-        Close-WordApplication $wordInfo
         if (Test-Path -LiteralPath $staging) {
             Remove-Item -LiteralPath $staging -Recurse -Force -ErrorAction SilentlyContinue
         }
-    }
-
-    # A barra de acesso rapido so pode ser gravada com o Word totalmente
-    # fechado: o Word regrava o Word.officeUI na saida com o estado em
-    # memoria e descartaria a personalizacao recem-instalada.
-    if (Ensure-WordProcessesClosed) {
-        try {
-            Install-QatCustomization
-        } catch {
-            Write-Warn ('falha ao instalar a barra de acesso rapido: ' + $_.Exception.Message + '. O complemento ja esta instalado.')
-        }
-    } else {
-        Write-Warn 'barra de acesso rapido nao gravada (o Word ainda estava em execucao). O complemento ja esta instalado; reinstale com o Word fechado para aplicar a barra.'
     }
 
     Write-Host ''
@@ -721,16 +761,16 @@ function Invoke-Uninstall {
         return 2
     }
 
+    # Arquivos geridos pelo Word/instalador so devem ser gravados ou removidos
+    # com o Word totalmente fechado (residuais em segundo plano incluidos).
+    Ensure-WordProcessesClosed | Out-Null
+
     if (Test-Path -LiteralPath $Script:DotmTarget) {
         Remove-Item -LiteralPath $Script:DotmTarget -Force
         Write-Ok ('complemento removido: ' + $Script:DotmTarget)
     } else {
         Write-Step ('complemento nao encontrado em ' + $Script:DotmTarget)
     }
-
-    # Arquivos geridos pelo Word/instalador so devem ser gravados ou removidos
-    # com o Word totalmente fechado (residuais em segundo plano incluidos).
-    Ensure-WordProcessesClosed | Out-Null
 
     if ($RestoreQat) {
         Restore-QatCustomization
