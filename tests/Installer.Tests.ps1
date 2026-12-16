@@ -67,6 +67,16 @@ Describe 'Z7_STDPROPOSERS - Instalador do complemento Word (sem admin)' {
             $installerContent | Should Match 'Word\.officeUI'
             $installerContent | Should Match 'Install-QatCustomization'
         }
+
+        It 'Grava a QAT ja no formato interno do Word (sem o wrapper mso:cmd) e verifica a leitura' {
+            $installerContent | Should Match 'mso:cmd'
+            $installerContent | Should Match 'WriteAllBytes'
+        }
+
+        It 'Grava a QAT apenas com o Word totalmente fechado (apos Close-WordApplication)' {
+            $installerContent | Should Match 'Ensure-WordProcessesClosed'
+            $installerContent | Should Match '(?s)Close-WordApplication \$wordInfo.*Install-QatCustomization'
+        }
     }
 
     Context 'Build do complemento (.dotm) a partir do codigo-fonte' {
@@ -263,7 +273,16 @@ Describe 'Z7_STDPROPOSERS - Instalador do complemento Word (sem admin)' {
             $onlineContent | Should Match 'word_ui\.exportedUI'
             $onlineContent | Should Match 'Word\.officeUI'
             $onlineContent | Should Match 'Install-QatCustomization'
-            $onlineContent | Should Match 'Copy-Item -LiteralPath \$QatSource'
+        }
+
+        It 'Grava a QAT ja no formato interno do Word (sem o wrapper mso:cmd) e verifica a leitura' {
+            $onlineContent | Should Match 'mso:cmd'
+            $onlineContent | Should Match 'WriteAllBytes'
+        }
+
+        It 'Grava a QAT apenas com o Word totalmente fechado (apos Close-WordApplication)' {
+            $onlineContent | Should Match 'Ensure-WordProcessesClosed'
+            $onlineContent | Should Match '(?s)Close-WordApplication \$wordInfo.*Install-QatCustomization'
         }
 
         It 'Suporta os modos de operacao do instalador local' {

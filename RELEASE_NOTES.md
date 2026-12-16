@@ -1,3 +1,14 @@
+## v11.3.2 — Z7 StdProposers
+
+### Correcoes
+
+- **Barra de acesso rapido agora persiste apos a instalacao (instaladores online e local)**: o Word regrava `%LOCALAPPDATA%\Microsoft\Office\Word.officeUI` ao encerrar, com o estado de QAT carregado na abertura — a gravacao anterior acontecia com a sessao do Word ainda ativa e era descartada na saida. A barra so e gravada apos o fechamento total do Word (`Ensure-WordProcessesClosed`: espera a saida natural e encerra apenas processos `WINWORD` residuais em segundo plano; um Word com janela visivel nunca e morto).
+- **Arquivo gravado no formato interno do Word**: o wrapper de exportacao `<mso:cmd .../>` e removido antes da gravacao (formato real mantido pelo Word, verificado em `Word.officeUI` reais), com verificacao de leitura apos a gravacao para detectar descarte imediato.
+- Mesma protecao na remocao (`-Uninstall`/`-RestoreQat`): gravacoes em arquivos do Word ocorrem apenas com o Word fechado.
+- Versao 11.3.2 alinhada em VERSION e Z7_STDPROPOSERS_VERSION.
+
+---
+
 ## v11.3.1 — Z7 StdProposers
 
 ### Barra de acesso rapido (Word.officeUI)

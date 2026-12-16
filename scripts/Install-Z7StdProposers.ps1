@@ -176,6 +176,41 @@ function Stop-WordProcesses {
     return ($left.Count -eq 0)
 }
 
+# Garante ausencia de WINWORD antes de gravar arquivos geridos pelo Word
+# (Word.officeUI). Aguarda a saida natural e encerra apenas processos SEM
+# janela (residuais em segundo plano); um Word com janela visivel e tratado
+# como reaberto pelo usuario durante a instalacao e NUNCA e morto.
+function Ensure-WordProcessesClosed {
+    for ($i = 0; $i -lt 10; $i++) {
+        $left = @(Get-Process -Name 'WINWORD' -ErrorAction SilentlyContinue)
+        if ($left.Count -eq 0) { return $true }
+        Start-Sleep -Milliseconds 500
+    }
+
+    $left = @(Get-Process -Name 'WINWORD' -ErrorAction SilentlyContinue)
+    foreach ($proc in $left) {
+        if ($proc.MainWindowHandle -ne 0) {
+            continue
+        }
+        try {
+            Stop-Process -Id $proc.Id -Force -ErrorAction Stop
+            Write-Ok ('processo WINWORD residual encerrado (PID ' + $proc.Id + ')')
+        } catch {
+            Write-Warn ('falha ao encerrar o processo WINWORD residual (PID ' + $proc.Id + '): ' + $_.Exception.Message)
+        }
+    }
+
+    Start-Sleep -Milliseconds 500
+    $left = @(Get-Process -Name 'WINWORD' -ErrorAction SilentlyContinue)
+    if ($left.Count -eq 0) { return $true }
+
+    $visible = @($left | Where-Object { $_.MainWindowHandle -ne 0 })
+    if ($visible.Count -gt 0) {
+        Write-Warn 'o Word esta em execucao com janela visivel e nao sera fechado (risco de perda de dados).'
+    }
+    return $false
+}
+
 function Confirm-WordClose {
     if (-not (Test-WordRunning)) {
         return $true
@@ -471,7 +506,21 @@ function Install-QatCustomization {
     if (Test-Path -LiteralPath $Script:QatTarget) {
         Backup-File -Path $Script:QatTarget | Out-Null
     }
-    Copy-Item -LiteralPath $Script:QatSource -Destination $Script:QatTarget -Force
+
+    # O Word mantem o Word.officeUI no formato interno, SEM o wrapper de
+    # exportacao <mso:cmd .../> (verificado em arquivos reais do Word): grava
+    # ja normalizado para o arquivo nao ser descartado. Round-trip em Latin-1
+    # preserva os bytes originais (o conteudo pode conter acentos UTF-8).
+    $latin = [System.Text.Encoding]::GetEncoding(28591)
+    $text = $latin.GetString([System.IO.File]::ReadAllBytes($Script:QatSource))
+    $text = $text -replace '^<mso:cmd[^>]*/>\s*', ''
+    [System.IO.File]::WriteAllBytes($Script:QatTarget, $latin.GetBytes($text))
+
+    # Verificacao de leitura: detecta descarte imediato do arquivo gravado.
+    $check = $latin.GetString([System.IO.File]::ReadAllBytes($Script:QatTarget))
+    if ($check -ne $text) {
+        Write-Warn 'o arquivo gravado difere do conteudo de origem; o Word pode estar regravando o Word.officeUI.'
+    }
     Write-Ok 'barra de acesso rapido instalada (ativa na proxima abertura do Word)'
 }
 
@@ -604,16 +653,24 @@ function Invoke-Install {
             }
         }
 
-        try {
-            Install-QatCustomization
-        } catch {
-            Write-Warn ('falha ao instalar a barra de acesso rapido: ' + $_.Exception.Message + '. O complemento ja esta instalado.')
-        }
     } finally {
         Close-WordApplication $wordInfo
         if (Test-Path -LiteralPath $staging) {
             Remove-Item -LiteralPath $staging -Recurse -Force -ErrorAction SilentlyContinue
         }
+    }
+
+    # A barra de acesso rapido so pode ser gravada com o Word totalmente
+    # fechado: o Word regrava o Word.officeUI na saida com o estado em
+    # memoria e descartaria a personalizacao recem-instalada.
+    if (Ensure-WordProcessesClosed) {
+        try {
+            Install-QatCustomization
+        } catch {
+            Write-Warn ('falha ao instalar a barra de acesso rapido: ' + $_.Exception.Message + '. O complemento ja esta instalado.')
+        }
+    } else {
+        Write-Warn 'barra de acesso rapido nao gravada (o Word ainda estava em execucao). O complemento ja esta instalado; reinstale com o Word fechado para aplicar a barra.'
     }
 
     Write-Host ''
@@ -670,6 +727,10 @@ function Invoke-Uninstall {
     } else {
         Write-Step ('complemento nao encontrado em ' + $Script:DotmTarget)
     }
+
+    # Arquivos geridos pelo Word/instalador so devem ser gravados ou removidos
+    # com o Word totalmente fechado (residuais em segundo plano incluidos).
+    Ensure-WordProcessesClosed | Out-Null
 
     if ($RestoreQat) {
         Restore-QatCustomization
